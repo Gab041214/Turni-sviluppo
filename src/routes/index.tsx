@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type TouchEvent } from "react";
+import { flushSync } from "react-dom";
 import { Trash2, Users, Keyboard, Plus, ChevronDown, ChevronLeft, ChevronRight, Check, Sun, Moon, Monitor, Settings, FileText, CalendarPlus, ArrowRight, ArrowLeftRight, X } from "lucide-react";
-import { format, addDays, isToday, startOfMonth, endOfMonth, isSameMonth, startOfWeek, getDay, differenceInCalendarWeeks, differenceInCalendarDays, getDaysInMonth, subMonths } from "date-fns";
+import { format, addDays, isToday, startOfMonth, endOfMonth, isSameMonth, startOfWeek, getDay, differenceInCalendarWeeks, differenceInCalendarDays, getDaysInMonth, subMonths, addMonths } from "date-fns";
 import { it } from "date-fns/locale";
 
 import { aliasLookup, loadAliases, saveAliases, similarNames, withAlias, type Alias } from "@/lib/aliases";
@@ -900,11 +901,13 @@ function Index() {
     () => (month ? startOfWeek(startOfMonth(month), { weekStartsOn: 1 }) : undefined),
     [month],
   );
-  const weeks: WeekData[] = useMemo(() => {
-    if (!selected || !month || !gridStart || fileList.length === 0) return [];
-    const weekCount = differenceInCalendarWeeks(endOfMonth(month), gridStart, { weekStartsOn: 1 }) + 1;
+  // Settimane di un mese qualsiasi (serve anche al mese vicino che scorre durante lo swipe).
+  const buildWeeks = (m: Date): WeekData[] => {
+    if (!selected || fileList.length === 0) return [];
+    const mStart = startOfWeek(startOfMonth(m), { weekStartsOn: 1 });
+    const weekCount = differenceInCalendarWeeks(endOfMonth(m), mStart, { weekStartsOn: 1 }) + 1;
     return Array.from({ length: weekCount }, (_, w) => {
-      const monday = addDays(gridStart, w * 7);
+      const monday = addDays(mStart, w * 7);
       const mods: boolean[] = [];
       const fileShifts: DayData[] = [];
       const days = Array.from({ length: 7 }, (_, i) => {
@@ -943,7 +946,12 @@ function Index() {
       }
       return { monday, days, mods, files: fileShifts, tot };
     });
-  }, [selected, month, gridStart, fileList, resolveDay, overrideFor]);
+  };
+  const weeks: WeekData[] = useMemo(
+    () => (month ? buildWeeks(month) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selected, month, gridStart, fileList, resolveDay, overrideFor],
+  );
 
   // Mesi selezionabili dal titolo: quelli con un file in memoria più il mese di oggi, dal più recente.
   const monthChoices = useMemo(() => {
@@ -971,6 +979,10 @@ function Index() {
     if (!month || !monthK || !selected || !hasFiles) return null;
     const monthName = format(month, "MMMM", { locale: it });
     if (!files[monthK]) {
+      // Nessun avviso agli estremi (mese corrente o ultimo mese disponibile): solo se manca un mese intermedio.
+      const latestKey = monthChoices[0]?.key;
+      const earliestKey = monthChoices[monthChoices.length - 1]?.key;
+      if (monthK === latestKey || monthK === earliestKey) return null;
       return {
         text: `Manca il file di ${monthName}. Carica il file per vedere tutti i turni del mese.`,
         partial: `Totale parziale: manca il file di ${monthName}.`,
@@ -994,7 +1006,7 @@ function Index() {
       text: `Mancano ${range} ${monthName}: ${missing === 1 ? "è" : "sono"} nel file di ${prev}.`,
       partial: `Totale parziale: mancano ${range}.`,
     };
-  }, [month, monthK, selected, hasFiles, files, fileList]);
+  }, [month, monthK, selected, hasFiles, files, fileList, monthChoices]);
 
   // Nominativi trovati nella colonna B del file ma non ancora presenti nell'elenco voci
   // (né coperti, anche parzialmente, da uno già presente) e non ignorati dall'utente.
@@ -1295,6 +1307,453 @@ function Index() {
   };
   const dateCapitalized = (d: Date, pattern: string) =>
     format(d, pattern, { locale: it }).replace(/^./, (c) => c.toUpperCase());
+
+  // Swipe orizzontale sul calendario: il mese vicino scorre accanto a quello mostrato, insieme al dito.
+  // Ci si ferma al mese più vecchio e al più recente tra quelli del menu del titolo (file + mese di oggi).
+  const swipeRef = useRef<HTMLElement>(null);
+  const curMonthRef = useRef<HTMLDivElement>(null);
+  const nbRef = useRef<HTMLDivElement>(null);
+  const [nbMonth, setNbMonth] = useState<Date | null>(null);
+  const nbWeeks = useMemo(
+    () => (nbMonth ? buildWeeks(nbMonth) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [nbMonth, selected, fileList, resolveDay, overrideFor],
+  );
+  const swipe = useRef({ x: 0, y: 0, t: 0, on: false, dx: 0, dir: 0, decided: null as null | "h" | "x", w: 0, busy: false, swiped: false });
+  const monthIndex = (d: Date) => d.getFullYear() * 12 + d.getMonth();
+  const canSwipe = (dir: number) => {
+    const latest = monthChoices[0]?.date;
+    const earliest = monthChoices[monthChoices.length - 1]?.date;
+    if (!month || !latest || !earliest) return false;
+    return dir > 0 ? monthIndex(month) < monthIndex(latest) : monthIndex(month) > monthIndex(earliest);
+  };
+  const swipePlace = (dx: number, dir: number) => {
+    if (curMonthRef.current) curMonthRef.current.style.transform = `translateX(${dx}px)`;
+    if (nbRef.current) nbRef.current.style.transform = `translateX(${dx + dir * swipe.current.w}px)`;
+  };
+  const swipeStart = (e: TouchEvent<HTMLElement>) => {
+    const s = swipe.current;
+    if (s.busy || e.touches.length !== 1 || !month) return;
+    s.x = e.touches[0]!.clientX;
+    s.y = e.touches[0]!.clientY;
+    s.t = performance.now();
+    s.on = true;
+    s.dx = 0;
+    s.dir = 0;
+    s.decided = null;
+    s.w = swipeRef.current?.clientWidth ?? 360;
+  };
+  const swipeMove = (e: TouchEvent<HTMLElement>) => {
+    const s = swipe.current;
+    if (!s.on || s.busy || !month) return;
+    const dx = e.touches[0]!.clientX - s.x;
+    const dy = e.touches[0]!.clientY - s.y;
+    if (s.decided === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) s.decided = Math.abs(dx) > Math.abs(dy) * 1.5 ? "h" : "x";
+    if (s.decided !== "h" || dx === 0) return;
+    s.dx = dx;
+    const dir = dx < 0 ? 1 : -1;
+    if (!canSwipe(dir)) {
+      // Estremo: il calendario si muove appena e poi torna al suo posto
+      if (nbMonth) flushSync(() => setNbMonth(null));
+      s.dir = 0;
+      if (curMonthRef.current) curMonthRef.current.style.transform = `translateX(${Math.max(-40, Math.min(40, dx * 0.2))}px)`;
+      return;
+    }
+    if (s.dir !== dir || !nbRef.current) {
+      s.dir = dir;
+      flushSync(() => setNbMonth(addMonths(month, dir)));
+    }
+    swipePlace(dx, dir);
+  };
+  const swipeEnd = () => {
+    const s = swipe.current;
+    if (!s.on) return;
+    s.on = false;
+    const cur = curMonthRef.current;
+    if (s.decided !== "h" || !cur) return;
+    if (Math.abs(s.dx) > 8) {
+      s.swiped = true;
+      window.setTimeout(() => (s.swiped = false), 400);
+    }
+    const dx = s.dx;
+    const dir = s.dir;
+    const dur = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 300;
+    const ease = "cubic-bezier(0.2, 0.9, 0.25, 1)";
+    const velocity = Math.abs(dx) / Math.max(performance.now() - s.t, 1);
+    const commit = dir !== 0 && nbMonth !== null && (Math.abs(dx) > s.w * 0.25 || (velocity > 0.5 && Math.abs(dx) > 30));
+    s.busy = true;
+    const reset = () => {
+      cur.getAnimations().forEach((a) => a.cancel());
+      cur.style.transform = "";
+      s.busy = false;
+    };
+    if (!commit) {
+      const a = cur.animate([{ transform: cur.style.transform || "translateX(0)" }, { transform: "translateX(0)" }], { duration: dur, easing: ease, fill: "forwards" });
+      const nb = nbRef.current;
+      nb?.animate([{ transform: nb.style.transform }, { transform: `translateX(${dir * s.w}px)` }], { duration: dur, easing: ease, fill: "forwards" });
+      a.onfinish = () => {
+        flushSync(() => setNbMonth(null));
+        reset();
+      };
+      return;
+    }
+    const target = nbMonth!;
+    const nb = nbRef.current;
+    const a = cur.animate([{ transform: `translateX(${dx}px)` }, { transform: `translateX(${-dir * s.w}px)` }], { duration: dur, easing: ease, fill: "forwards" });
+    nb?.animate([{ transform: `translateX(${dx + dir * s.w}px)` }, { transform: "translateX(0)" }], { duration: dur, easing: ease, fill: "forwards" });
+    a.onfinish = () => {
+      flushSync(() => {
+        setMonth(target);
+        setNbMonth(null);
+        setPeekKey(null);
+      });
+      reset();
+    };
+  };
+  const swipeCancel = () => {
+    const s = swipe.current;
+    s.on = false;
+    if (nbMonth) setNbMonth(null);
+    if (curMonthRef.current) curMonthRef.current.style.transform = "";
+  };
+  // Dopo uno swipe il tocco finale non deve aprire il giorno sotto il dito
+  const swipeClick = (e: { stopPropagation: () => void; preventDefault: () => void }) => {
+    if (swipe.current.swiped) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  };
+
+  const renderWeeks = (ws: WeekData[]) =>
+          ws.map((week, weekIdx) => (
+            <div
+              key={weekIdx}
+              className="week-frame relative p-1.5 pb-2 sm:p-2"
+            >
+              <div className="grid grid-cols-7 gap-1 sm:gap-2">
+                {DAY_LABELS.map((label, i) => {
+                  const date = week.monday ? addDays(week.monday, i) : undefined;
+                  const data = week.days[i];
+                  // "Tardo": il turno finisce all'orario di chiusura del giorno della settimana (colonna i = lunedì…domenica) o più tardi.
+                  const closeMin = hours[i]?.close;
+                  const isLate = !!data && data.endMin !== null && closeMin !== undefined && data.endMin >= closeMin;
+                  // Straordinario a blocco (prima/dopo): ha orari propri; "tutto il turno" no.
+                  const otBlock = !!data?.ot && data.ot.side !== "all";
+                  // Ferie/ROL: a inizio o fine turno ha orari propri (tenui); a intero turno attenua il contenuto.
+                  const leaveBlock = !!data?.leave && data.leave.side !== "all";
+                  const leaveAll = data?.leave?.side === "all";
+                  const extraBlock = otBlock || leaveBlock;
+                  const fadedClass = "opacity-30 grayscale-[0.6]";
+                  // Giorni dei mesi vicini (stessa settimana): tinte attenuate, tranne con un riquadro aperto.
+                  const outside = !!date && !!month && !isSameMonth(date, month);
+                  const peekOpen = peekKey === `${weekIdx}-${i}` || peekKey === `ot-${weekIdx}-${i}`;
+                  const today = date ? isToday(date) : false;
+                  return (
+                    <div
+                      key={`${weekIdx}-${label}`}
+                      className={cn(
+                        "@container relative h-24 cursor-pointer transition-opacity duration-200 sm:h-[148px]",
+                        outside && !peekOpen && "opacity-30 grayscale-[0.6]",
+                      )}
+                      // Colore d'accento scelto nella palette: la cornice di "oggi" lo segue (vedi Impostazioni > Oggi)
+                      style={today ? ({ "--today-accent": accent, "--today-rgb": hexToRgb(accent) } as CSSProperties) : undefined}
+                      onClick={() => {
+                        if (ignoreTileClickRef.current) {
+                          ignoreTileClickRef.current = false;
+                          return;
+                        }
+                        openDayPopup(date);
+                      }}
+                    >
+                      {/* Data: posizione fissa, indipendente dall'altezza della tessera */}
+                      <div className="absolute inset-x-0 top-1 z-10 pb-1 text-center sm:top-2">
+                        <div
+                          className={cn(
+                            "block truncate rounded-full px-2 text-[12px] sm:text-[16px]",
+                            today && !data && `day-today-date day-today-${todayStyle} border-2 border-foreground`,
+                            leaveAll && fadedClass,
+                          )}
+                          style={{ color: "var(--app-date)" }}
+                        >
+                          {date ? format(date, "d", { locale: it }) : "—"}
+                        </div>
+                      </div>
+                      {week.mods[i] && (
+                        <>
+                          <span
+                            role="img"
+                            aria-label="Turno modificato"
+                            className="pointer-events-none absolute right-[8px] top-[9px] z-20 size-[9px] rounded-full @max-[45px]:right-[3px] @max-[45px]:size-[8px] sm:right-[14px] sm:top-[16px]"
+                            style={{ backgroundColor: accent, boxShadow: "0 0 0 1.5px var(--app-week)" }}
+                          />
+                          {/* Zona di tocco più ampia del pallino: mostra il turno scritto nel file */}
+                          <button
+                            type="button"
+                            data-peek
+                            aria-label="Mostra il turno originale"
+                            aria-expanded={peekKey === `${weekIdx}-${i}`}
+                            className="absolute right-0 top-[3px] z-30 size-[30px] rounded-lg sm:right-[6px] sm:top-[6px] sm:size-9"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPeekKey(peekKey === `${weekIdx}-${i}` ? null : `${weekIdx}-${i}`);
+                            }}
+                          />
+                          {peekKey === `${weekIdx}-${i}` && (
+                            <div
+                              data-peek
+                              role="status"
+                              className={cn(
+                                "ios-in glass absolute top-[36px] z-40 rounded-[14px] px-2.5 py-2 text-foreground sm:top-[46px]",
+                                i < 3 ? "left-0" : "right-0",
+                              )}
+                              style={{ transformOrigin: i < 3 ? "14px 0" : "calc(100% - 14px) 0" }}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="text-[10px] leading-tight text-muted-foreground">Turno originale</div>
+                              <div className="whitespace-nowrap text-[13px] font-bold leading-snug">
+                                {week.files[i] ? `${week.files[i]!.start} – ${week.files[i]!.end}` : "nessun turno"}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
+                      {data && (
+                        <>
+                          <article
+                            className={cn(
+                              "day-tile absolute inset-x-0 bottom-0 flex flex-col items-center justify-end rounded-xl p-1 sm:rounded-2xl sm:p-2",
+                              extraBlock && "sm:pb-1.5",
+                              today ? `day-today day-today-${todayStyle} border-2 border-foreground` : "border",
+                            )}
+                            style={{ height: data.shortShift ? "70%" : "100%" }}
+                          >
+                            {data.total && (
+                              <span
+                                className={cn(
+                                  "flex w-full items-center justify-center gap-[3px] whitespace-nowrap rounded-md px-1 py-[2px] text-center text-[10px] font-medium leading-none sm:gap-1 sm:rounded-xl sm:px-2 sm:py-[3px] sm:text-xs",
+                                  isLate ? undefined : "bg-[var(--app-tile-chip)] text-foreground",
+                                  data.ot && "gap-[2px] px-0.5 text-[9px]",
+                                  leaveAll && fadedClass,
+                                )}
+                                style={isLate ? { backgroundColor: accent, color: contrastTextColor(accent) } : undefined}
+                              >
+                                {data.ot && (
+                                  // Pallino: nella pillola colorata è "in sottrazione" (colore del fondo)
+                                  <span
+                                    aria-hidden
+                                    className="size-[5px] shrink-0 rounded-full sm:size-[7px]"
+                                    style={{ backgroundColor: isLate ? "var(--app-tile)" : accent }}
+                                  />
+                                )}
+                                {/* Ferie/ROL sull'intero turno: nel badge le ore del turno (non quelle lavorate, che sono 0) */}
+                                <span>{leaveAll && data.leave ? formatHours(data.leave.min) : data.total}</span>
+                              </span>
+                            )}
+                          </article>
+                          {data.ot && (
+                            <>
+                              {/* Zona di tocco del pallino: mostra le ore di straordinario */}
+                              <button
+                                type="button"
+                                data-peek
+                                aria-label="Mostra le ore di straordinario"
+                                aria-expanded={peekKey === `ot-${weekIdx}-${i}`}
+                                className="absolute bottom-0 left-0 z-30 h-[28px] w-1/2 rounded-lg sm:h-10"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPeekKey(peekKey === `ot-${weekIdx}-${i}` ? null : `ot-${weekIdx}-${i}`);
+                                }}
+                              />
+                              {peekKey === `ot-${weekIdx}-${i}` && (
+                                <div
+                                  data-peek
+                                  role="status"
+                                  className={cn(
+                                    "ios-in glass absolute bottom-[34px] z-40 rounded-[14px] px-2.5 py-2 text-foreground sm:bottom-[48px]",
+                                    i < 3 ? "left-0" : "right-0",
+                                  )}
+                                  style={{ transformOrigin: i < 3 ? "14px 100%" : "calc(100% - 14px) 100%" }}
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <div className="text-[10px] leading-tight text-muted-foreground">Straordinario</div>
+                                  <div className="whitespace-nowrap text-[13px] font-bold leading-snug">
+                                    {data.ot.side === "all" ? `Tutto il turno · ${data.ot.otTotal}` : data.ot.otTotal}
+                                  </div>
+                                </div>
+                              )}
+                            </>
+                          )}
+                          {/* Orari: posizione fissa, poco sotto al bordo superiore della tessera bassa */}
+                          <div
+                            className={cn(
+                              "absolute inset-x-0 z-10 flex flex-col items-center px-1 text-center sm:px-2",
+                              extraBlock ? "top-[21px] gap-px sm:top-[38px] sm:gap-0.5" : "top-[36px] gap-0.5 sm:top-[55px] sm:gap-1",
+                              leaveAll && fadedClass,
+                            )}
+                          >
+                            {/* ROL a inizio turno: sta sopra l'orario lavorato, con la linea sotto, in tinta tenue */}
+                            {leaveBlock && data.leave?.side === "start" && (
+                              <div className={cn("mb-px flex items-center justify-center gap-[2px] border-b border-foreground pb-px text-[9px] font-medium leading-[1.1] text-foreground sm:mb-0.5 sm:gap-1 sm:pb-0.5 sm:text-[13px]", fadedClass)}>
+                                <span className="flex flex-col items-center">
+                                  <span>{data.leave.start}</span>
+                                  <span>{data.leave.end}</span>
+                                </span>
+                                <span className="font-bold">R</span>
+                              </div>
+                            )}
+                            {/* Straordinario aggiunto prima: sta sopra l'ordinario, con la linea sotto */}
+                            {otBlock && data.ot?.side === "before" && (
+                              <div className="mb-px flex items-center justify-center gap-[2px] border-b pb-px text-[9px] font-medium leading-[1.1] sm:mb-0.5 sm:gap-1 sm:pb-0.5 sm:text-[13px]" style={{ color: accent, borderColor: accent }}>
+                                <span className="flex flex-col items-center">
+                                  <span>{data.ot.start}</span>
+                                  <span>{data.ot.end}</span>
+                                </span>
+                                <span className="font-bold">S</span>
+                              </div>
+                            )}
+                            {leaveAll && data.leave ? (
+                              // Ferie/ROL sull'intero turno: l'orario resta salvato ma non si vede
+                              <span className="text-[12px] font-bold leading-tight text-foreground sm:text-base">
+                                {data.leave.kind === "ferie" ? "Ferie" : "ROL"}
+                              </span>
+                            ) : (
+                              <>
+                                <span
+                                  className={cn(
+                                    "text-[12px] font-bold sm:text-base",
+                                    extraBlock ? "leading-[1.1]" : "leading-tight",
+                                    data.ot?.side !== "all" && "text-foreground",
+                                  )}
+                                  style={data.ot?.side === "all" ? { color: accent } : undefined}
+                                >
+                                  {data.start}
+                                </span>
+                                <span
+                                  className={cn(
+                                    "text-[12px] font-bold sm:text-base",
+                                    extraBlock ? "leading-[1.1]" : "leading-tight",
+                                    data.ot?.side !== "all" && "text-foreground",
+                                  )}
+                                  style={data.ot?.side === "all" ? { color: accent } : undefined}
+                                >
+                                  {data.end}
+                                </span>
+                              </>
+                            )}
+                            {/* Straordinario aggiunto dopo: corpo più piccolo, sotto una linea sottile */}
+                            {otBlock && data.ot?.side === "after" && (
+                              <div className="mt-px flex items-center justify-center gap-[2px] border-t pt-px text-[9px] font-medium leading-[1.1] sm:mt-0.5 sm:gap-1 sm:pt-0.5 sm:text-[13px]" style={{ color: accent, borderColor: accent }}>
+                                <span className="flex flex-col items-center">
+                                  <span>{data.ot.start}</span>
+                                  <span>{data.ot.end}</span>
+                                </span>
+                                <span className="font-bold">S</span>
+                              </div>
+                            )}
+                            {/* ROL a fine turno: corpo più piccolo, sotto una linea sottile, in tinta tenue */}
+                            {leaveBlock && data.leave?.side === "end" && (
+                              <div className={cn("mt-px flex items-center justify-center gap-[2px] border-t border-foreground pt-px text-[9px] font-medium leading-[1.1] text-foreground sm:mt-0.5 sm:gap-1 sm:pt-0.5 sm:text-[13px]", fadedClass)}>
+                                <span className="flex flex-col items-center">
+                                  <span>{data.leave.start}</span>
+                                  <span>{data.leave.end}</span>
+                                </span>
+                                <span className="font-bold">R</span>
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              {week.tot && (() => {
+                const t = week.tot;
+                const key = `tot-${weekIdx}`;
+                const open = peekKey === key;
+                const upward = weekIdx === weeks.length - 1;
+                const sameMonth = isSameMonth(t.sunday, t.saturday);
+                const range = sameMonth
+                  ? `${dateCapitalized(t.sunday, "EEE d")} – ${dateCapitalized(t.saturday, "EEE d MMMM")}`
+                  : `${dateCapitalized(t.sunday, "EEE d MMMM")} – ${dateCapitalized(t.saturday, "EEE d MMMM")}`;
+                const label = t.missing ? "–" : formatHours(t.total);
+                return (
+                  <>
+                    {/* Pillola a cavallo del bordo inferiore: il totale della settimana, senza togliere spazio alle tessere */}
+                    <button
+                      type="button"
+                      data-peek
+                      aria-label={`Totale da ${range}: ${t.missing ? "incompleto" : label}`}
+                      aria-expanded={open}
+                      className="absolute -bottom-[14px] right-0.5 z-20 flex h-6 w-16 items-center justify-center"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPeekKey(open ? null : key);
+                      }}
+                    >
+                      <span className="flex h-[14px] items-center rounded-[7px] border border-border/60 bg-[var(--app-tile)] px-1.5 text-[9px] font-normal leading-none text-foreground shadow-sm">
+                        {label}
+                      </span>
+                    </button>
+                    {open && (
+                      <div
+                        data-peek
+                        role="status"
+                        className={cn(
+                          "ios-in glass absolute right-0.5 z-40 w-56 rounded-[22px] px-3.5 py-3 text-foreground",
+                          // L'ultima settimana si apre verso l'alto: sotto non c'è spazio nello schermo.
+                          upward ? "bottom-[12px]" : "top-[calc(100%+18px)]",
+                        )}
+                        style={{ transformOrigin: upward ? "100% 100%" : "100% 0" }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="text-xs text-muted-foreground">{range}</div>
+                        {t.missing ? (
+                          <>
+                            <p className="mt-2 text-[13px] leading-snug">
+                              {`Manca ${getDay(t.missing) === 0 ? "la domenica" : "il giorno"} ${format(t.missing, "d MMMM", { locale: it })}: carica il file di ${format(t.missing, "MMMM", { locale: it })} per avere il totale.`}
+                            </p>
+                            <Button
+                              className="mt-2.5 h-9 w-full rounded-xl text-sm text-white hover:opacity-90"
+                              style={{ backgroundColor: "var(--app-upload)" }}
+                              onClick={() => {
+                                setPeekKey(null);
+                                fileRef.current?.click();
+                              }}
+                            >
+                              Carica file
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <div className="mt-1 flex items-baseline justify-between">
+                              <span className="text-[13px] font-semibold">Totale</span>
+                              <span className="text-xl font-bold">{formatHours(t.total)}</span>
+                            </div>
+                            <div className="my-2 h-px bg-border" />
+                            <div className="flex justify-between text-[13px]">
+                              <span className="text-muted-foreground">Ordinario</span>
+                              <span className="font-semibold">{formatHours(t.ordinary)}</span>
+                            </div>
+                            <div className="mt-0.5 flex justify-between text-[13px]">
+                              <span className="text-muted-foreground">Straordinario</span>
+                              <span className="font-semibold">{formatHours(t.overtime)}</span>
+                            </div>
+                            {t.leave > 0 && (
+                              <div className="mt-0.5 flex justify-between text-[13px]">
+                                <span className="text-muted-foreground">Ferie/ROL</span>
+                                <span className="font-semibold">{formatHours(t.leave)}</span>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+          ));
 
   return (
     <main className="min-h-screen pb-16" style={{ backgroundColor: "var(--app-bg)" }}>
@@ -2008,336 +2467,21 @@ function Index() {
         </section>
 
         {/* Month: one week per row, ciascuna settimana inscritta in una cornice */}
-        <section className="mt-3 space-y-5">
-          {weeks.map((week, weekIdx) => (
-            <div
-              key={weekIdx}
-              className="week-frame relative p-1.5 pb-2 sm:p-2"
-            >
-              <div className="grid grid-cols-7 gap-1 sm:gap-2">
-                {DAY_LABELS.map((label, i) => {
-                  const date = week.monday ? addDays(week.monday, i) : undefined;
-                  const data = week.days[i];
-                  // "Tardo": il turno finisce all'orario di chiusura del giorno della settimana (colonna i = lunedì…domenica) o più tardi.
-                  const closeMin = hours[i]?.close;
-                  const isLate = !!data && data.endMin !== null && closeMin !== undefined && data.endMin >= closeMin;
-                  // Straordinario a blocco (prima/dopo): ha orari propri; "tutto il turno" no.
-                  const otBlock = !!data?.ot && data.ot.side !== "all";
-                  // Ferie/ROL: a inizio o fine turno ha orari propri (tenui); a intero turno attenua il contenuto.
-                  const leaveBlock = !!data?.leave && data.leave.side !== "all";
-                  const leaveAll = data?.leave?.side === "all";
-                  const extraBlock = otBlock || leaveBlock;
-                  const fadedClass = "opacity-30 grayscale-[0.6]";
-                  // Giorni dei mesi vicini (stessa settimana): tinte attenuate, tranne con un riquadro aperto.
-                  const outside = !!date && !!month && !isSameMonth(date, month);
-                  const peekOpen = peekKey === `${weekIdx}-${i}` || peekKey === `ot-${weekIdx}-${i}`;
-                  const today = date ? isToday(date) : false;
-                  return (
-                    <div
-                      key={`${weekIdx}-${label}`}
-                      className={cn(
-                        "@container relative h-24 cursor-pointer transition-opacity duration-200 sm:h-[148px]",
-                        outside && !peekOpen && "opacity-30 grayscale-[0.6]",
-                      )}
-                      // Colore d'accento scelto nella palette: la cornice di "oggi" lo segue (vedi Impostazioni > Oggi)
-                      style={today ? ({ "--today-accent": accent, "--today-rgb": hexToRgb(accent) } as CSSProperties) : undefined}
-                      onClick={() => {
-                        if (ignoreTileClickRef.current) {
-                          ignoreTileClickRef.current = false;
-                          return;
-                        }
-                        openDayPopup(date);
-                      }}
-                    >
-                      {/* Data: posizione fissa, indipendente dall'altezza della tessera */}
-                      <div className="absolute inset-x-0 top-1 z-10 pb-1 text-center sm:top-2">
-                        <div
-                          className={cn(
-                            "block truncate rounded-full px-2 text-[12px] sm:text-[16px]",
-                            today && !data && `day-today-date day-today-${todayStyle} border-2 border-foreground`,
-                            leaveAll && fadedClass,
-                          )}
-                          style={{ color: "var(--app-date)" }}
-                        >
-                          {date ? format(date, "d", { locale: it }) : "—"}
-                        </div>
-                      </div>
-                      {week.mods[i] && (
-                        <>
-                          <span
-                            role="img"
-                            aria-label="Turno modificato"
-                            className="pointer-events-none absolute right-[8px] top-[9px] z-20 size-[9px] rounded-full @max-[45px]:right-[3px] @max-[45px]:size-[8px] sm:right-[14px] sm:top-[16px]"
-                            style={{ backgroundColor: accent, boxShadow: "0 0 0 1.5px var(--app-week)" }}
-                          />
-                          {/* Zona di tocco più ampia del pallino: mostra il turno scritto nel file */}
-                          <button
-                            type="button"
-                            data-peek
-                            aria-label="Mostra il turno originale"
-                            aria-expanded={peekKey === `${weekIdx}-${i}`}
-                            className="absolute right-0 top-[3px] z-30 size-[30px] rounded-lg sm:right-[6px] sm:top-[6px] sm:size-9"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPeekKey(peekKey === `${weekIdx}-${i}` ? null : `${weekIdx}-${i}`);
-                            }}
-                          />
-                          {peekKey === `${weekIdx}-${i}` && (
-                            <div
-                              data-peek
-                              role="status"
-                              className={cn(
-                                "ios-in glass absolute top-[36px] z-40 rounded-[14px] px-2.5 py-2 text-foreground sm:top-[46px]",
-                                i < 3 ? "left-0" : "right-0",
-                              )}
-                              style={{ transformOrigin: i < 3 ? "14px 0" : "calc(100% - 14px) 0" }}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <div className="text-[10px] leading-tight text-muted-foreground">Turno originale</div>
-                              <div className="whitespace-nowrap text-[13px] font-bold leading-snug">
-                                {week.files[i] ? `${week.files[i]!.start} – ${week.files[i]!.end}` : "nessun turno"}
-                              </div>
-                            </div>
-                          )}
-                        </>
-                      )}
-                      {data && (
-                        <>
-                          <article
-                            className={cn(
-                              "day-tile absolute inset-x-0 bottom-0 flex flex-col items-center justify-end rounded-xl p-1 sm:rounded-2xl sm:p-2",
-                              extraBlock && "sm:pb-1.5",
-                              today ? `day-today day-today-${todayStyle} border-2 border-foreground` : "border",
-                            )}
-                            style={{ height: data.shortShift ? "70%" : "100%" }}
-                          >
-                            {data.total && (
-                              <span
-                                className={cn(
-                                  "flex w-full items-center justify-center gap-[3px] whitespace-nowrap rounded-md px-1 py-[2px] text-center text-[10px] font-medium leading-none sm:gap-1 sm:rounded-xl sm:px-2 sm:py-[3px] sm:text-xs",
-                                  isLate ? undefined : "bg-[var(--app-tile-chip)] text-foreground",
-                                  data.ot && "gap-[2px] px-0.5 text-[9px]",
-                                  leaveAll && fadedClass,
-                                )}
-                                style={isLate ? { backgroundColor: accent, color: contrastTextColor(accent) } : undefined}
-                              >
-                                {data.ot && (
-                                  // Pallino: nella pillola colorata è "in sottrazione" (colore del fondo)
-                                  <span
-                                    aria-hidden
-                                    className="size-[5px] shrink-0 rounded-full sm:size-[7px]"
-                                    style={{ backgroundColor: isLate ? "var(--app-tile)" : accent }}
-                                  />
-                                )}
-                                {/* Ferie/ROL sull'intero turno: nel badge le ore del turno (non quelle lavorate, che sono 0) */}
-                                <span>{leaveAll && data.leave ? formatHours(data.leave.min) : data.total}</span>
-                              </span>
-                            )}
-                          </article>
-                          {data.ot && (
-                            <>
-                              {/* Zona di tocco del pallino: mostra le ore di straordinario */}
-                              <button
-                                type="button"
-                                data-peek
-                                aria-label="Mostra le ore di straordinario"
-                                aria-expanded={peekKey === `ot-${weekIdx}-${i}`}
-                                className="absolute bottom-0 left-0 z-30 h-[28px] w-1/2 rounded-lg sm:h-10"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setPeekKey(peekKey === `ot-${weekIdx}-${i}` ? null : `ot-${weekIdx}-${i}`);
-                                }}
-                              />
-                              {peekKey === `ot-${weekIdx}-${i}` && (
-                                <div
-                                  data-peek
-                                  role="status"
-                                  className={cn(
-                                    "ios-in glass absolute bottom-[34px] z-40 rounded-[14px] px-2.5 py-2 text-foreground sm:bottom-[48px]",
-                                    i < 3 ? "left-0" : "right-0",
-                                  )}
-                                  style={{ transformOrigin: i < 3 ? "14px 100%" : "calc(100% - 14px) 100%" }}
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <div className="text-[10px] leading-tight text-muted-foreground">Straordinario</div>
-                                  <div className="whitespace-nowrap text-[13px] font-bold leading-snug">
-                                    {data.ot.side === "all" ? `Tutto il turno · ${data.ot.otTotal}` : data.ot.otTotal}
-                                  </div>
-                                </div>
-                              )}
-                            </>
-                          )}
-                          {/* Orari: posizione fissa, poco sotto al bordo superiore della tessera bassa */}
-                          <div
-                            className={cn(
-                              "absolute inset-x-0 z-10 flex flex-col items-center px-1 text-center sm:px-2",
-                              extraBlock ? "top-[21px] gap-px sm:top-[38px] sm:gap-0.5" : "top-[36px] gap-0.5 sm:top-[55px] sm:gap-1",
-                              leaveAll && fadedClass,
-                            )}
-                          >
-                            {/* ROL a inizio turno: sta sopra l'orario lavorato, con la linea sotto, in tinta tenue */}
-                            {leaveBlock && data.leave?.side === "start" && (
-                              <div className={cn("mb-px flex items-center justify-center gap-[2px] border-b border-foreground pb-px text-[9px] font-medium leading-[1.1] text-foreground sm:mb-0.5 sm:gap-1 sm:pb-0.5 sm:text-[13px]", fadedClass)}>
-                                <span className="flex flex-col items-center">
-                                  <span>{data.leave.start}</span>
-                                  <span>{data.leave.end}</span>
-                                </span>
-                                <span className="font-bold">R</span>
-                              </div>
-                            )}
-                            {/* Straordinario aggiunto prima: sta sopra l'ordinario, con la linea sotto */}
-                            {otBlock && data.ot?.side === "before" && (
-                              <div className="mb-px flex items-center justify-center gap-[2px] border-b pb-px text-[9px] font-medium leading-[1.1] sm:mb-0.5 sm:gap-1 sm:pb-0.5 sm:text-[13px]" style={{ color: accent, borderColor: accent }}>
-                                <span className="flex flex-col items-center">
-                                  <span>{data.ot.start}</span>
-                                  <span>{data.ot.end}</span>
-                                </span>
-                                <span className="font-bold">S</span>
-                              </div>
-                            )}
-                            {leaveAll && data.leave ? (
-                              // Ferie/ROL sull'intero turno: l'orario resta salvato ma non si vede
-                              <span className="text-[12px] font-bold leading-tight text-foreground sm:text-base">
-                                {data.leave.kind === "ferie" ? "Ferie" : "ROL"}
-                              </span>
-                            ) : (
-                              <>
-                                <span
-                                  className={cn(
-                                    "text-[12px] font-bold sm:text-base",
-                                    extraBlock ? "leading-[1.1]" : "leading-tight",
-                                    data.ot?.side !== "all" && "text-foreground",
-                                  )}
-                                  style={data.ot?.side === "all" ? { color: accent } : undefined}
-                                >
-                                  {data.start}
-                                </span>
-                                <span
-                                  className={cn(
-                                    "text-[12px] font-bold sm:text-base",
-                                    extraBlock ? "leading-[1.1]" : "leading-tight",
-                                    data.ot?.side !== "all" && "text-foreground",
-                                  )}
-                                  style={data.ot?.side === "all" ? { color: accent } : undefined}
-                                >
-                                  {data.end}
-                                </span>
-                              </>
-                            )}
-                            {/* Straordinario aggiunto dopo: corpo più piccolo, sotto una linea sottile */}
-                            {otBlock && data.ot?.side === "after" && (
-                              <div className="mt-px flex items-center justify-center gap-[2px] border-t pt-px text-[9px] font-medium leading-[1.1] sm:mt-0.5 sm:gap-1 sm:pt-0.5 sm:text-[13px]" style={{ color: accent, borderColor: accent }}>
-                                <span className="flex flex-col items-center">
-                                  <span>{data.ot.start}</span>
-                                  <span>{data.ot.end}</span>
-                                </span>
-                                <span className="font-bold">S</span>
-                              </div>
-                            )}
-                            {/* ROL a fine turno: corpo più piccolo, sotto una linea sottile, in tinta tenue */}
-                            {leaveBlock && data.leave?.side === "end" && (
-                              <div className={cn("mt-px flex items-center justify-center gap-[2px] border-t border-foreground pt-px text-[9px] font-medium leading-[1.1] text-foreground sm:mt-0.5 sm:gap-1 sm:pt-0.5 sm:text-[13px]", fadedClass)}>
-                                <span className="flex flex-col items-center">
-                                  <span>{data.leave.start}</span>
-                                  <span>{data.leave.end}</span>
-                                </span>
-                                <span className="font-bold">R</span>
-                              </div>
-                            )}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              {week.tot && (() => {
-                const t = week.tot;
-                const key = `tot-${weekIdx}`;
-                const open = peekKey === key;
-                const upward = weekIdx === weeks.length - 1;
-                const sameMonth = isSameMonth(t.sunday, t.saturday);
-                const range = sameMonth
-                  ? `${dateCapitalized(t.sunday, "EEE d")} – ${dateCapitalized(t.saturday, "EEE d MMMM")}`
-                  : `${dateCapitalized(t.sunday, "EEE d MMMM")} – ${dateCapitalized(t.saturday, "EEE d MMMM")}`;
-                const label = t.missing ? "–" : formatHours(t.total);
-                return (
-                  <>
-                    {/* Pillola a cavallo del bordo inferiore: il totale della settimana, senza togliere spazio alle tessere */}
-                    <button
-                      type="button"
-                      data-peek
-                      aria-label={`Totale da ${range}: ${t.missing ? "incompleto" : label}`}
-                      aria-expanded={open}
-                      className="absolute -bottom-[14px] right-0.5 z-20 flex h-6 w-16 items-center justify-center"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPeekKey(open ? null : key);
-                      }}
-                    >
-                      <span className="flex h-[14px] items-center rounded-[7px] border border-border/60 bg-[var(--app-tile)] px-1.5 text-[9px] font-normal leading-none text-foreground shadow-sm">
-                        {label}
-                      </span>
-                    </button>
-                    {open && (
-                      <div
-                        data-peek
-                        role="status"
-                        className={cn(
-                          "ios-in glass absolute right-0.5 z-40 w-56 rounded-[22px] px-3.5 py-3 text-foreground",
-                          // L'ultima settimana si apre verso l'alto: sotto non c'è spazio nello schermo.
-                          upward ? "bottom-[12px]" : "top-[calc(100%+18px)]",
-                        )}
-                        style={{ transformOrigin: upward ? "100% 100%" : "100% 0" }}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="text-xs text-muted-foreground">{range}</div>
-                        {t.missing ? (
-                          <>
-                            <p className="mt-2 text-[13px] leading-snug">
-                              {`Manca ${getDay(t.missing) === 0 ? "la domenica" : "il giorno"} ${format(t.missing, "d MMMM", { locale: it })}: carica il file di ${format(t.missing, "MMMM", { locale: it })} per avere il totale.`}
-                            </p>
-                            <Button
-                              className="mt-2.5 h-9 w-full rounded-xl text-sm text-white hover:opacity-90"
-                              style={{ backgroundColor: "var(--app-upload)" }}
-                              onClick={() => {
-                                setPeekKey(null);
-                                fileRef.current?.click();
-                              }}
-                            >
-                              Carica file
-                            </Button>
-                          </>
-                        ) : (
-                          <>
-                            <div className="mt-1 flex items-baseline justify-between">
-                              <span className="text-[13px] font-semibold">Totale</span>
-                              <span className="text-xl font-bold">{formatHours(t.total)}</span>
-                            </div>
-                            <div className="my-2 h-px bg-border" />
-                            <div className="flex justify-between text-[13px]">
-                              <span className="text-muted-foreground">Ordinario</span>
-                              <span className="font-semibold">{formatHours(t.ordinary)}</span>
-                            </div>
-                            <div className="mt-0.5 flex justify-between text-[13px]">
-                              <span className="text-muted-foreground">Straordinario</span>
-                              <span className="font-semibold">{formatHours(t.overtime)}</span>
-                            </div>
-                            {t.leave > 0 && (
-                              <div className="mt-0.5 flex justify-between text-[13px]">
-                                <span className="text-muted-foreground">Ferie/ROL</span>
-                                <span className="font-semibold">{formatHours(t.leave)}</span>
-                              </div>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </>
-                );
-              })()}
+        <section
+          ref={swipeRef}
+          className="relative -mx-4 mt-3 touch-pan-y overflow-x-clip px-4"
+          onTouchStart={swipeStart}
+          onTouchMove={swipeMove}
+          onTouchEnd={swipeEnd}
+          onTouchCancel={swipeCancel}
+          onClickCapture={swipeClick}
+        >
+          <div ref={curMonthRef} className="space-y-5">{renderWeeks(weeks)}</div>
+          {nbMonth && (
+            <div ref={nbRef} aria-hidden inert className="pointer-events-none absolute inset-x-4 top-0 space-y-5">
+              {renderWeeks(nbWeeks)}
             </div>
-          ))}
+          )}
         </section>
 
         {!hasFiles && (

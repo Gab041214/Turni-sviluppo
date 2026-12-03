@@ -1443,6 +1443,8 @@ function Index() {
                   const leaveBlock = !!data?.leave && data.leave.side !== "all";
                   const leaveAll = data?.leave?.side === "all";
                   const extraBlock = otBlock || leaveBlock;
+                  // Turno corto con ROL: tessera bassa, quindi orari ordinari un po' più piccoli per far entrare tutto.
+                  const shortExtra = !!data?.shortShift && extraBlock;
                   const fadedClass = "opacity-30 grayscale-[0.6]";
                   // Giorni dei mesi vicini (stessa settimana): tinte attenuate, tranne con un riquadro aperto.
                   const outside = !!date && !!month && !isSameMonth(date, month);
@@ -1525,7 +1527,7 @@ function Index() {
                               extraBlock && "sm:pb-1.5",
                               today ? `day-today day-today-${todayStyle} border-2 border-foreground` : "border",
                             )}
-                            style={{ height: data.shortShift ? "70%" : "100%" }}
+                            style={{ height: data.shortShift ? "75%" : "100%" }}
                           >
                             {data.total && (
                               <span
@@ -1587,7 +1589,7 @@ function Index() {
                           <div
                             className={cn(
                               "absolute inset-x-0 z-10 flex flex-col items-center px-1 text-center sm:px-2",
-                              extraBlock ? "top-[21px] gap-px sm:top-[38px] sm:gap-0.5" : "top-[36px] gap-0.5 sm:top-[55px] sm:gap-1",
+                              extraBlock ? (shortExtra ? "top-[26px]" : "top-[21px]") + " gap-px sm:top-[38px] sm:gap-0.5" : "top-[36px] gap-0.5 sm:top-[55px] sm:gap-1",
                               leaveAll && fadedClass,
                             )}
                           >
@@ -1620,7 +1622,8 @@ function Index() {
                               <>
                                 <span
                                   className={cn(
-                                    "text-[12px] font-bold sm:text-base",
+                                    shortExtra ? "text-[10.5px]" : "text-[12px]",
+                                    "font-bold sm:text-base",
                                     extraBlock ? "leading-[1.1]" : "leading-tight",
                                     data.ot?.side !== "all" && "text-foreground",
                                   )}
@@ -1630,7 +1633,8 @@ function Index() {
                                 </span>
                                 <span
                                   className={cn(
-                                    "text-[12px] font-bold sm:text-base",
+                                    shortExtra ? "text-[10.5px]" : "text-[12px]",
+                                    "font-bold sm:text-base",
                                     extraBlock ? "leading-[1.1]" : "leading-tight",
                                     data.ot?.side !== "all" && "text-foreground",
                                   )}

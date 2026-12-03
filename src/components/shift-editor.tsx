@@ -59,6 +59,45 @@ function leaveDraftFrom(leave: Leave | undefined): LeaveDraft {
   return { all: false, start: leave.start, end: leave.end, kind: "rol", dur: "00:00" };
 }
 
+/**
+ * Selettore di orario per Ferie e ROL: ore e minuti in due menu. I minuti sono solo 00 e 30
+ * (più quello già presente, se diverso, per non perdere un valore salvato). Vuoto: parte da "–",
+ * cioè dall'inizio dell'elenco (0); scelto un valore, l'altro diventa 00.
+ */
+function TimeSelect({ value, onChange, maxHour = 23 }: { value: string; onChange: (v: string) => void; maxHour?: number }) {
+  const [hh = "", mm = ""] = value ? value.split(":") : ["", ""];
+  const hours = Array.from({ length: maxHour + 1 }, (_, h) => String(h).padStart(2, "0"));
+  if (hh && !hours.includes(hh)) hours.push(hh);
+  const mins = ["00", "30"];
+  if (mm && !mins.includes(mm)) mins.push(mm);
+  const set = (h: string, m: string) => onChange(!h && !m ? "" : `${h || "00"}:${m || "00"}`);
+  const selectClass = "min-w-0 flex-1 appearance-none bg-transparent text-center text-[17px] leading-none text-foreground outline-none [-webkit-appearance:none]";
+  return (
+    <div
+      className="box-border flex h-11 w-full min-w-0 items-center gap-1 rounded-xl border border-border px-3 text-[17px] text-foreground focus-within:ring-2 focus-within:ring-ring"
+      style={{ backgroundColor: "var(--glass-chip)" }}
+    >
+      <select aria-label="Ore" value={hh} onChange={(ev) => set(ev.target.value, mm)} className={selectClass}>
+        <option value="">–</option>
+        {hours.map((h) => (
+          <option key={h} value={h}>
+            {h}
+          </option>
+        ))}
+      </select>
+      <span aria-hidden>:</span>
+      <select aria-label="Minuti" value={mm} onChange={(ev) => set(hh, ev.target.value)} className={selectClass}>
+        <option value="">–</option>
+        {mins.map((m) => (
+          <option key={m} value={m}>
+            {m}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 const cardClass =
   "ios-card glass rounded-[28px] p-5";
 const collapsedClass =
@@ -433,14 +472,7 @@ export function DayEditPanels({
 
           <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
             Inserisci le ore di ferie o ROL (ore e minuti)
-            <input
-              type="time"
-              step={LEAVE_STEP_MIN * 60}
-              value={leaveDraft.dur}
-              onChange={(ev) => setLeaveDraft({ ...leaveDraft, dur: ev.target.value })}
-              className={inputClass}
-              style={{ backgroundColor: "var(--glass-chip)" }}
-            />
+            <TimeSelect value={leaveDraft.dur} maxHour={Math.floor(LEAVE_MAX_MIN / 60)} onChange={(v) => setLeaveDraft({ ...leaveDraft, dur: v || "00:00" })} />
           </label>
 
           <div className="min-h-5 text-sm text-muted-foreground">{durInfo}</div>
@@ -554,23 +586,11 @@ export function DayEditPanels({
           <div className={cn("grid grid-cols-2 gap-2.5", leaveDraft.all && "pointer-events-none opacity-40")}>
             <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
               Inizio
-              <input
-                type="time"
-                value={leaveDraft.start}
-                onChange={(ev) => setLeaveDraft({ ...leaveDraft, start: ev.target.value })}
-                className={inputClass}
-                style={{ backgroundColor: "var(--glass-chip)" }}
-              />
+              <TimeSelect value={leaveDraft.start} onChange={(v) => setLeaveDraft({ ...leaveDraft, start: v })} />
             </label>
             <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
               Fine
-              <input
-                type="time"
-                value={leaveDraft.end}
-                onChange={(ev) => setLeaveDraft({ ...leaveDraft, end: ev.target.value })}
-                className={inputClass}
-                style={{ backgroundColor: "var(--glass-chip)" }}
-              />
+              <TimeSelect value={leaveDraft.end} onChange={(v) => setLeaveDraft({ ...leaveDraft, end: v })} />
             </label>
           </div>
 

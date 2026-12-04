@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type TouchEvent } from "react";
 import { flushSync } from "react-dom";
-import { Trash2, Users, Keyboard, Plus, ChevronDown, ChevronLeft, ChevronRight, Check, Sun, Moon, Monitor, Settings, FileText, CalendarPlus, ArrowRight, ArrowLeftRight, X } from "lucide-react";
+import { Trash2, Users, Keyboard, Plus, ChevronDown, ChevronLeft, ChevronRight, Check, Sun, Moon, Monitor, FileText, CalendarPlus, ArrowRight, ArrowLeftRight, X } from "lucide-react";
 import { format, addDays, isToday, startOfMonth, endOfMonth, isSameMonth, startOfWeek, getDay, differenceInCalendarWeeks, differenceInCalendarDays, getDaysInMonth, subMonths, addMonths } from "date-fns";
 import { it } from "date-fns/locale";
 
@@ -47,6 +47,18 @@ import {
   type OverrideStore,
 } from "@/lib/overrides";
 import { formatHours, minutesToTime, overallTimes, shiftFromTimes, shiftWithLeave, shiftWithOvertime, toMinutes, type DayData, type Leave, type Overtime } from "@/lib/shifts";
+
+/** Icona del pulsante Impostazioni: due cursori (linea con cerchio a destra sopra, a sinistra sotto). */
+function SettingsIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M4 7h9" />
+      <path d="M11 17h9" />
+      <circle cx="16.5" cy="7" r="3" />
+      <circle cx="7.5" cy="17" r="3" />
+    </svg>
+  );
+}
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -1969,7 +1981,7 @@ function Index() {
                       title="Impostazioni"
                       className="bar-ctl flex h-11 w-[50px] shrink-0 items-center justify-center text-foreground"
                     >
-                      <Settings className="size-7" />
+                      <SettingsIcon className="size-7" />
                     </button>
                   </PopoverTrigger>
                   <PopoverContent

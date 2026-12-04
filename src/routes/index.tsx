@@ -48,14 +48,14 @@ import {
 } from "@/lib/overrides";
 import { formatHours, minutesToTime, overallTimes, shiftFromTimes, shiftWithLeave, shiftWithOvertime, toMinutes, type DayData, type Leave, type Overtime } from "@/lib/shifts";
 
-/** Icona del pulsante Impostazioni: due cursori (linea con cerchio a destra sopra, a sinistra sotto). */
+/** Icona del pulsante Impostazioni: due cursori (cerchio a destra sopra, a sinistra sotto, con un pezzetto di linea oltre). */
 function SettingsIcon({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-      <path d="M4 7h9" />
-      <path d="M11 17h9" />
-      <circle cx="16.5" cy="7" r="3" />
-      <circle cx="7.5" cy="17" r="3" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M4 7h9M19 7h1" />
+      <path d="M4 17h1M11 17h9" />
+      <circle cx="16" cy="7" r="3" />
+      <circle cx="8" cy="17" r="3" />
     </svg>
   );
 }

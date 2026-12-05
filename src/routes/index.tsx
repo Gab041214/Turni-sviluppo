@@ -1449,7 +1449,7 @@ function Index() {
                   // "Tardo": il turno finisce all'orario di chiusura del giorno della settimana (colonna i = lunedì…domenica) o più tardi.
                   const closeMin = hours[i]?.close;
                   const isLate = !!data && data.endMin !== null && closeMin !== undefined && data.endMin >= closeMin;
-                  // Barrette sul bordo sinistro: in basso se il turno apre, in alto se chiude, entrambe se fa
+                  // Barrette sul bordo sinistro: in alto se il turno apre, in basso se chiude, entrambe se fa
                   // tutte e due, al centro negli altri casi (rispetto agli Orari di esercizio del giorno).
                   let marks: number[] = []; // 0 = in alto, 1 = al centro, 2 = in basso
                   const day = hours[i];
@@ -1461,7 +1461,7 @@ function Index() {
                       if (end <= start) end += 1440; // oltre mezzanotte
                       const opens = start <= day.open;
                       const closes = end >= day.close;
-                      marks = opens || closes ? [...(closes ? [0] : []), ...(opens ? [2] : [])] : [1];
+                      marks = opens || closes ? [...(opens ? [0] : []), ...(closes ? [2] : [])] : [1];
                     }
                   }
                   // Straordinario a blocco (prima/dopo): ha orari propri; "tutto il turno" no.
@@ -1616,7 +1616,7 @@ function Index() {
                           {marks.length > 0 && (
                             <div
                               role="img"
-                              aria-label={marks.length === 2 ? "Apertura e chiusura" : ["Chiusura", "Centrale", "Apertura"][marks[0]]}
+                              aria-label={marks.length === 2 ? "Apertura e chiusura" : ["Apertura", "Centrale", "Chiusura"][marks[0]]}
                               className="pointer-events-none absolute left-[2px] top-[40px] z-10 h-[30px] w-[5px] overflow-hidden rounded-full @max-[45px]:left-px @max-[45px]:w-[3px] sm:left-[4px] sm:top-[60px] sm:h-[42px] sm:w-[6px]"
                               style={{ backgroundColor: "color-mix(in srgb, currentColor 13%, transparent)" }}
                             >

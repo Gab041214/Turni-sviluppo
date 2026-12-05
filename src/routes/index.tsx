@@ -1449,6 +1449,21 @@ function Index() {
                   // "Tardo": il turno finisce all'orario di chiusura del giorno della settimana (colonna i = lunedì…domenica) o più tardi.
                   const closeMin = hours[i]?.close;
                   const isLate = !!data && data.endMin !== null && closeMin !== undefined && data.endMin >= closeMin;
+                  // Barrette sul bordo sinistro: in basso se il turno apre, in alto se chiude, entrambe se fa
+                  // tutte e due, al centro negli altri casi (rispetto agli Orari di esercizio del giorno).
+                  let marks: number[] = []; // 0 = in alto, 1 = al centro, 2 = in basso
+                  const day = hours[i];
+                  if (day && data && data.leave?.side !== "all") {
+                    const times = overallTimes(data); // straordinario compreso, come nei titoli del Calendario
+                    const start = toMinutes(times.start);
+                    let end = toMinutes(times.end);
+                    if (start !== null && end !== null) {
+                      if (end <= start) end += 1440; // oltre mezzanotte
+                      const opens = start <= day.open;
+                      const closes = end >= day.close;
+                      marks = opens || closes ? [...(closes ? [0] : []), ...(opens ? [2] : [])] : [1];
+                    }
+                  }
                   // Straordinario a blocco (prima/dopo): ha orari propri; "tutto il turno" no.
                   const otBlock = !!data?.ot && data.ot.side !== "all";
                   // Ferie/ROL: a inizio o fine turno ha orari propri (tenui); a intero turno attenua il contenuto.
@@ -1597,10 +1612,24 @@ function Index() {
                               )}
                             </>
                           )}
+                          {/* Tipo di turno: stessa quota nelle tessere alte e in quelle basse, accanto agli orari */}
+                          {marks.length > 0 && (
+                            <div
+                              role="img"
+                              aria-label={marks.length === 2 ? "Apertura e chiusura" : ["Chiusura", "Centrale", "Apertura"][marks[0]]}
+                              className="pointer-events-none absolute left-[2px] top-[40px] z-10 h-[30px] w-[5px] overflow-hidden rounded-full @max-[45px]:left-px @max-[45px]:w-[3px] sm:left-[4px] sm:top-[60px] sm:h-[42px] sm:w-[6px]"
+                              style={{ backgroundColor: "color-mix(in srgb, currentColor 13%, transparent)" }}
+                            >
+                              {marks.map((m) => (
+                                <span key={m} className="absolute inset-x-0 h-[32%] rounded-full" style={{ top: `${m * 34}%`, backgroundColor: accent }} />
+                              ))}
+                            </div>
+                          )}
                           {/* Orari: posizione fissa, poco sotto al bordo superiore della tessera bassa */}
                           <div
                             className={cn(
                               "absolute inset-x-0 z-10 flex flex-col items-center px-1 text-center sm:px-2",
+                              marks.length > 0 && "@max-[45px]:pl-[6px] @max-[45px]:pr-[2px]",
                               extraBlock ? (shortExtra ? "top-[26px]" : "top-[21px]") + " gap-px sm:top-[38px] sm:gap-0.5" : "top-[36px] gap-0.5 sm:top-[55px] sm:gap-1",
                               leaveAll && fadedClass,
                             )}

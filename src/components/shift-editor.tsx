@@ -409,12 +409,12 @@ export function DayEditPanels({
   }
 
   if (panel === "holiday" && leaveOnly) {
-    // Giorno festivo: di solito 6 o 8 ore (pulsanti); con "Altro" un elenco da 30 minuti a 12 ore.
+    // Giorno festivo: di solito 6 o 8 ore (pulsanti); con "Altro" 5, 7 o 9 ore.
     const durMin = toMinutes(leaveDraft.dur);
     const durValid = durMin !== null && durMin > 0 && durMin <= LEAVE_MAX_MIN && durMin % LEAVE_STEP_MIN === 0;
     const quick = durMin === 6 * 60 || durMin === 8 * 60;
     const showList = holidayOther || (durValid && !quick);
-    const options = Array.from({ length: LEAVE_MAX_MIN / LEAVE_STEP_MIN }, (_, i) => (i + 1) * LEAVE_STEP_MIN);
+    const options = [5 * 60, 7 * 60, 9 * 60];
     const pick = (m: number) => {
       setHolidayOther(false);
       setLeaveDraft({ ...leaveDraft, dur: minutesToTime(m) });

@@ -21,7 +21,11 @@ export default defineConfig({
     // Usa src/server.ts (il nostro gestore degli errori del server) come entry del server.
     tanstackStart({ server: { entry: "server" } }),
     // Build per Cloudflare Workers: genera .output/server/wrangler.json e .output/public.
-    nitro({ preset: "cloudflare-module" }),
+    nitro({
+      preset: "cloudflare-module",
+      // Archivio KV del calendario in abbonamento "Turni lavoro" (vedi src/lib/cal-server.ts).
+      cloudflare: { wrangler: { kv_namespaces: [{ binding: "CALENDARIO", id: "f8fc7da276284ce3a9c37c494b35fb36" }] } },
+    }),
     viteReact(),
     VitePWA({
       registerType: "autoUpdate",

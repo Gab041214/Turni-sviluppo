@@ -15,7 +15,8 @@ Questa è la versione di sviluppo (Turni-sviluppo), dove si provano le novità.
 - Orari di esercizio per giorno della settimana, dedotti dai file e correggibili
 - Report mensile in PDF
 - Tema chiaro e scuro, colore d'accento a scelta
-- Nessun server dati: tutto resta nel dispositivo (localStorage)
+- Calendario in abbonamento "Turni lavoro" (facoltativo, solo in questo ramo di sviluppo): a ogni modifica l'app invia il file .ics a un archivio KV di Cloudflare (binding `CALENDARIO`), che lo pubblica su un indirizzo segreto da aggiungere al Calendario del telefono. Si attiva e si aggiorna solo con un codice personale, che sul Worker è il segreto `CALENDARIO_CODICE`. Codici e logica in `src/lib/cal-sync.ts` e `src/lib/cal-server.ts`
+- Per il resto nessun server dati: tutto resta nel dispositivo (localStorage)
 
 ## Il file Excel
 

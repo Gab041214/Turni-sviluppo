@@ -31,7 +31,8 @@ import { cn } from "@/lib/utils";
 import { useThemePref, type ThemePref } from "@/lib/theme";
 import { DayEditPanels } from "@/components/shift-editor";
 import { buildBackup, countOverrides, mergeOverrides, parseBackup, saveJson } from "@/lib/backup";
-import { buildMonthIcs, countIcsEvents, saveIcs } from "@/lib/month-ics";
+import { buildMonthIcs, countIcsEvents, saveIcs, type IcsDay } from "@/lib/month-ics";
+import { calUrls, deleteCalendar, loadCalKeys, newCalKeys, pushCalendar, saveCalKeys, type CalKeys } from "@/lib/cal-sync";
 import { buildMonthPdf, buildMonthReport, savePdf, type MonthRow } from "@/lib/month-report";
 import { fileAnchor, loadFiles, saveFiles, trimFiles, type FileStore } from "@/lib/files";
 import {
@@ -676,6 +677,24 @@ function Index() {
   const backupRef = useRef<HTMLInputElement>(null);
   // Pop-up di spiegazione che precede la generazione del file per il calendario.
   const [calendarAsk, setCalendarAsk] = useState(false);
+  // Calendario in abbonamento "Turni lavoro": codici (nel dispositivo) e stato dell'ultimo invio.
+  const [cal, setCal] = useState<CalKeys | null>(null);
+  const [calStatus, setCalStatus] = useState<"idle" | "sending" | "ok" | "error" | "code" | "off" | "nokv">("idle");
+  const [calCodeDraft, setCalCodeDraft] = useState("");
+  const [calSyncedAt, setCalSyncedAt] = useState("");
+  const [calCopied, setCalCopied] = useState(false);
+  const [calTick, setCalTick] = useState(0);
+  const calSentRef = useRef("");
+  useEffect(() => setCal(loadCalKeys()), []);
+  useEffect(() => {
+    // Tornata la rete, si riprova a inviare.
+    const again = () => {
+      calSentRef.current = "";
+      setCalTick((n) => n + 1);
+    };
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, []);
   const [monthMenuOpen, setMonthMenuOpen] = useState(false);
   const [popupDate, setPopupDate] = useState<Date | null>(null);
   // Tessera di cui è aperto il riquadro "Turno originale" (toccando il pallino): "settimana-giorno".
@@ -1251,6 +1270,72 @@ function Index() {
     });
     const safeName = selected.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "turni";
     void savePdf(bytes, `Turni-${safeName}-${format(month!, "yyyy-MM")}.pdf`);
+  };
+  // Tutti i giorni coperti dai file caricati, per il calendario in abbonamento (nominativo selezionato).
+  const calendarDays = useMemo(() => {
+    const out: IcsDay[] = [];
+    if (!selected) return out;
+    const seen = new Set<string>();
+    for (const f of fileList) {
+      for (let i = 0; i < f.weeks * 7; i++) {
+        const date = addDays(f.anchor, i);
+        const k = dayKey(date);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push({ date, data: applyOverride(resolveDay(selected, date)?.data ?? null, overrideFor(date, selected)) });
+      }
+    }
+    return out;
+  }, [fileList, selected, resolveDay, overrideFor]);
+  // A ogni modifica il file del calendario "Turni lavoro" viene reinviato (dopo una breve attesa).
+  useEffect(() => {
+    if (!cal || !selected || calendarDays.length === 0) return;
+    const ics = buildMonthIcs(selected, calendarDays, hours, new Date(), true);
+    const signature = ics.replace(/^DTSTAMP:.*$/gm, "");
+    if (signature === calSentRef.current) return;
+    setCalStatus("sending");
+    const timer = setTimeout(() => {
+      void pushCalendar(cal, ics).then((result) => {
+        if (result === "ok") {
+          calSentRef.current = signature;
+          setCalStatus("ok");
+          setCalSyncedAt(format(new Date(), "HH:mm"));
+        } else {
+          setCalStatus(result);
+        }
+      });
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [cal, selected, calendarDays, hours, calTick]);
+  const enableCal = (code: string) => {
+    const keys = newCalKeys(code.trim());
+    saveCalKeys(keys);
+    calSentRef.current = "";
+    setCalStatus("idle");
+    setCal(keys);
+  };
+  const disableCal = async () => {
+    if (!cal) return;
+    await deleteCalendar(cal);
+    saveCalKeys(null);
+    calSentRef.current = "";
+    setCal(null);
+    setCalStatus("idle");
+  };
+  const renewCal = async () => {
+    if (!cal) return;
+    await deleteCalendar(cal);
+    enableCal(cal.code);
+  };
+  const copyCalUrl = async () => {
+    if (!cal) return;
+    try {
+      await navigator.clipboard.writeText(calUrls(cal.token).https);
+      setCalCopied(true);
+      setTimeout(() => setCalCopied(false), 2000);
+    } catch {
+      // appunti non disponibili
+    }
   };
   // Esporta il mese mostrato nel calendario del telefono (file .ics): un evento per ogni turno, ferie o ROL.
   const exportCalendar = () => {
@@ -2529,6 +2614,85 @@ function Index() {
             >
               OK
             </button>
+
+            <div className="mt-4 border-t border-border/60 pt-3.5">
+              <p className="text-[15px] font-semibold">Turni lavoro</p>
+              {!cal ? (
+                <>
+                  <p className="mt-1.5 text-sm leading-snug text-muted-foreground">
+                    Un calendario in abbonamento che si aggiorna da solo a ogni modifica. Si attiva solo con il tuo codice personale; i
+                    turni vengono salvati online e li vede chi ha l’indirizzo.
+                  </p>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={calCodeDraft}
+                    onChange={(ev) => setCalCodeDraft(ev.target.value)}
+                    placeholder="Codice personale"
+                    aria-label="Codice personale"
+                    className="mt-3 min-h-[46px] w-full rounded-[14px] px-3.5 text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                    style={{ backgroundColor: "var(--glass-chip)" }}
+                  />
+                  <button
+                    type="button"
+                    disabled={calCodeDraft.trim().length < 8}
+                    onClick={() => {
+                      enableCal(calCodeDraft);
+                      setCalCodeDraft("");
+                    }}
+                    className="mt-2 flex min-h-[46px] w-full items-center justify-center rounded-[14px] text-[15px] font-semibold text-foreground disabled:opacity-40"
+                    style={{ backgroundColor: "var(--glass-chip)" }}
+                  >
+                    Attiva Turni lavoro
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="mt-1.5 text-sm leading-snug text-muted-foreground">
+                    {calStatus === "sending" && "Invio in corso…"}
+                    {calStatus === "ok" && `Aggiornato alle ${calSyncedAt}. Il telefono lo rilegge da solo.`}
+                    {calStatus === "error" && "Invio non riuscito: riprovo appena torna la rete."}
+                    {calStatus === "code" && "Codice personale sbagliato. Disattiva e riprova."}
+                    {calStatus === "off" && "Manca il segreto CALENDARIO_CODICE (o è più corto di 8 caratteri) in questa versione."}
+                    {calStatus === "nokv" && "Manca il collegamento all’archivio KV (CALENDARIO) in questa versione."}
+                    {calStatus === "idle" && "Attivo."}
+                  </p>
+                  <a
+                    href={calUrls(cal.token).webcal}
+                    className="mt-3 flex min-h-[46px] w-full items-center justify-center rounded-[14px] text-[15px] font-semibold"
+                    style={{ backgroundColor: accent, color: contrastTextColor(accent) }}
+                  >
+                    Aggiungi al Calendario
+                  </a>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={copyCalUrl}
+                      className="flex min-h-[44px] flex-1 items-center justify-center rounded-[14px] text-[14px] font-semibold text-foreground"
+                      style={{ backgroundColor: "var(--glass-chip)" }}
+                    >
+                      {calCopied ? "Copiato" : "Copia indirizzo"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void renewCal()}
+                      className="flex min-h-[44px] flex-1 items-center justify-center rounded-[14px] text-[14px] font-semibold text-foreground"
+                      style={{ backgroundColor: "var(--glass-chip)" }}
+                    >
+                      Nuovo indirizzo
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void disableCal()}
+                    className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-[14px] text-[14px] font-semibold text-foreground"
+                    style={{ backgroundColor: "var(--glass-chip)" }}
+                  >
+                    Disattiva e cancella online
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </DialogContent>
       </Dialog>

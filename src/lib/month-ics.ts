@@ -141,9 +141,17 @@ export function countIcsEvents(days: IcsDay[]): number {
 }
 
 /** Contenuto del file .ics per i giorni dati (di solito un mese). */
-export function buildMonthIcs(person: string, days: IcsDay[], hours: IcsHours[] = [], now: Date = new Date()): string {
+export function buildMonthIcs(
+  person: string,
+  days: IcsDay[],
+  hours: IcsHours[] = [],
+  now: Date = new Date(),
+  /** Calendario in abbonamento: nome e suggerimento di rilettura per il telefono. */
+  subscription = false,
+): string {
   const stamp = stampStr(now);
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Calendario Turni//IT", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Turni"];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Calendario Turni//IT", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${subscription ? "Turni lavoro" : "Turni"}`];
+  if (subscription) lines.push("REFRESH-INTERVAL;VALUE=DURATION:PT15M", "X-PUBLISHED-TTL:PT15M");
   for (const day of days) lines.push(...dayEvent(person, day, stamp, hours[weekdayIndex(day.date)]));
   lines.push("END:VCALENDAR");
   return lines.map(fold).join("\r\n") + "\r\n";

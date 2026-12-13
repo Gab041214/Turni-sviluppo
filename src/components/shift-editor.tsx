@@ -409,12 +409,12 @@ export function DayEditPanels({
   }
 
   if (panel === "holiday" && leaveOnly) {
-    // Giorno festivo: di solito 6 o 8 ore (pulsanti); con "Altro" 5, 7 o 9 ore.
+    // Giorno festivo: di solito 6 o 8 ore (pulsanti); con "Altro" 4, 5, 7 o 9 ore (pulsanti).
     const durMin = toMinutes(leaveDraft.dur);
     const durValid = durMin !== null && durMin > 0 && durMin <= LEAVE_MAX_MIN && durMin % LEAVE_STEP_MIN === 0;
     const quick = durMin === 6 * 60 || durMin === 8 * 60;
     const showList = holidayOther || (durValid && !quick);
-    const options = [5 * 60, 7 * 60, 9 * 60];
+    const options = [4 * 60, 5 * 60, 7 * 60, 9 * 60];
     const pick = (m: number) => {
       setHolidayOther(false);
       setLeaveDraft({ ...leaveDraft, dur: minutesToTime(m) });
@@ -457,20 +457,22 @@ export function DayEditPanels({
           </div>
 
           {showList && (
-            <select
-              aria-label="Ore del giorno festivo"
-              value={durValid ? durMin! : ""}
-              onChange={(ev) => setLeaveDraft({ ...leaveDraft, dur: minutesToTime(Number(ev.target.value)) })}
-              className={inputClass}
-              style={{ backgroundColor: "var(--glass-chip)" }}
-            >
-              {!durValid && <option value="">Scegli le ore</option>}
-              {options.map((m) => (
-                <option key={m} value={m}>
-                  {formatHours(m)}
-                </option>
-              ))}
-            </select>
+            <div className="flex gap-2" role="group" aria-label="Altre ore del giorno festivo">
+              {options.map((m) => {
+                const on = durMin === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setLeaveDraft({ ...leaveDraft, dur: minutesToTime(m) })}
+                    className={cn(choiceClass, !on && "border border-border text-foreground")}
+                    style={choiceStyle(on)}
+                  >
+                    {m / 60} ore
+                  </button>
+                );
+              })}
+            </div>
           )}
 
           <div className="flex gap-2">

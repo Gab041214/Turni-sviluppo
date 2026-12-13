@@ -121,6 +121,8 @@ export function DayEditPanels({
   const [leaveDraft, setLeaveDraft] = useState<LeaveDraft>(() => leaveDraftFrom(override?.perm));
   // Con "Intero turno" attivo, toccando Salva si sceglie se è ferie o ROL.
   const [choosingKind, setChoosingKind] = useState(false);
+  // Festivo: con "Altro" si mostra l'elenco delle ore invece dei pulsanti 6 e 8.
+  const [holidayOther, setHolidayOther] = useState(false);
 
   const shiftModified = hasShiftOverride(override);
   const hasOt = !!override?.ot;
@@ -152,6 +154,7 @@ export function DayEditPanels({
   const openHoliday = () => {
     if (!canHoliday) return;
     setLeaveDraft(leaveDraftFrom(override?.perm));
+    setHolidayOther(false);
     setPanel("holiday");
   };
   const close = () => setPanel("closed");
@@ -406,17 +409,18 @@ export function DayEditPanels({
   }
 
   if (panel === "holiday" && leaveOnly) {
-    // Giorno festivo: servono solo le ore (da 30 minuti fino a 12 ore), non gli orari.
+    // Giorno festivo: di solito 6 o 8 ore (pulsanti); con "Altro" un elenco da 30 minuti a 12 ore.
     const durMin = toMinutes(leaveDraft.dur);
     const durValid = durMin !== null && durMin > 0 && durMin <= LEAVE_MAX_MIN && durMin % LEAVE_STEP_MIN === 0;
-    const durInfo =
-      durMin === null || durMin === 0
-        ? "Inserisci le ore del giorno festivo."
-        : durMin > LEAVE_MAX_MIN
-          ? "Al massimo 12 ore."
-          : durMin % LEAVE_STEP_MIN !== 0
-            ? "Le ore vanno inserite a passi di 30 minuti."
-            : `Ore del giorno festivo: ${formatHours(durMin)}`;
+    const quick = durMin === 6 * 60 || durMin === 8 * 60;
+    const showList = holidayOther || (durValid && !quick);
+    const options = Array.from({ length: LEAVE_MAX_MIN / LEAVE_STEP_MIN }, (_, i) => (i + 1) * LEAVE_STEP_MIN);
+    const pick = (m: number) => {
+      setHolidayOther(false);
+      setLeaveDraft({ ...leaveDraft, dur: minutesToTime(m) });
+    };
+    const choiceClass = "min-h-11 flex-1 rounded-xl text-[15px] font-semibold";
+    const choiceStyle = (on: boolean) => (on ? { backgroundColor: accent, color: accentText } : undefined);
     return (
       <div ref={cardRef} className={cardClass}>
         <button
@@ -440,19 +444,34 @@ export function DayEditPanels({
         <div className="mt-1 flex flex-col gap-3">
           <div className="text-base text-muted-foreground">{subtitle}</div>
 
-          <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-            Inserisci le ore del giorno festivo (ore e minuti)
-            <input
-              type="time"
-              step={LEAVE_STEP_MIN * 60}
-              value={leaveDraft.dur}
-              onChange={(ev) => setLeaveDraft({ ...leaveDraft, dur: ev.target.value })}
+          <div className="flex gap-2" role="group" aria-label="Ore del giorno festivo">
+            <button type="button" onClick={() => pick(6 * 60)} className={cn(choiceClass, (durMin !== 6 * 60 || showList) && "border border-border text-foreground")} style={choiceStyle(durMin === 6 * 60 && !showList)}>
+              6 ore
+            </button>
+            <button type="button" onClick={() => pick(8 * 60)} className={cn(choiceClass, (durMin !== 8 * 60 || showList) && "border border-border text-foreground")} style={choiceStyle(durMin === 8 * 60 && !showList)}>
+              8 ore
+            </button>
+            <button type="button" onClick={() => setHolidayOther(true)} className={cn(choiceClass, !showList && "border border-border text-foreground")} style={choiceStyle(showList)}>
+              Altro
+            </button>
+          </div>
+
+          {showList && (
+            <select
+              aria-label="Ore del giorno festivo"
+              value={durValid ? durMin! : ""}
+              onChange={(ev) => setLeaveDraft({ ...leaveDraft, dur: minutesToTime(Number(ev.target.value)) })}
               className={inputClass}
               style={{ backgroundColor: "var(--glass-chip)" }}
-            />
-          </label>
-
-          <div className="min-h-5 text-sm text-muted-foreground">{durInfo}</div>
+            >
+              {!durValid && <option value="">Scegli le ore</option>}
+              {options.map((m) => (
+                <option key={m} value={m}>
+                  {formatHours(m)}
+                </option>
+              ))}
+            </select>
+          )}
 
           <div className="flex gap-2">
             <button

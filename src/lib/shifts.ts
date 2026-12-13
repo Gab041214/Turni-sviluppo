@@ -151,7 +151,8 @@ export function shiftWithLeave(base: DayData, leave: Leave | undefined): DayData
       end: "",
       total: formatHours(0),
       endMin: null,
-      shortShift: false,
+      // Tessera corta o lunga come per i turni: sotto le 8 ore è corta
+      shortShift: leave.min < SHORT_SHIFT_MIN,
       leave: { side: "all", start: "", end: "", min: leave.min, kind: leave.kind },
     };
   }

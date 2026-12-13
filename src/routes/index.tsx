@@ -2599,12 +2599,25 @@ function Index() {
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
           <div className="ios-card glass rounded-[28px] p-5">
-            <DialogTitle className="text-lg font-semibold leading-tight tracking-normal">Esporta nel calendario</DialogTitle>
-            <p className="mt-2.5 text-sm leading-snug text-muted-foreground">
-              Verrà generato un file .ics con turni, ferie, ROL e festivi di {month ? dateCapitalized(month, "MMMM yyyy") : ""}.
+            <DialogTitle className="sr-only">Esporta nel calendario</DialogTitle>
+            <div className="-mr-2 -mt-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setCalendarAsk(false)}
+                aria-label="Chiudi"
+                className="flex size-11 items-center justify-center rounded-full text-foreground"
+                style={{ backgroundColor: "var(--glass-chip)" }}
+              >
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M3 3l10 10M13 3L3 13" />
+                </svg>
+              </button>
+            </div>
+            <p className="mt-2 text-lg font-semibold leading-snug">
+              Crea file .ics del mese di {month ? dateCapitalized(month, "MMMM yyyy") : ""}
             </p>
-            <p className="mt-2.5 text-sm leading-snug text-muted-foreground">
-              Invialo per mail: aprendolo dall’allegato verrà proposto di aggiungere tutti gli eventi al calendario
+            <p className="mt-2 text-[15px] leading-snug text-foreground/80">
+              Turni, ferie, ROL e festivi. Invialo per mail e apri l’allegato per aggiungerli al calendario.
             </p>
             <button
               type="button"
@@ -2612,17 +2625,14 @@ function Index() {
               className="mt-4 flex min-h-[46px] w-full items-center justify-center rounded-[14px] text-[15px] font-semibold"
               style={{ backgroundColor: accent, color: contrastTextColor(accent) }}
             >
-              OK
+              Crea file
             </button>
 
-            <div className="mt-4 border-t border-border/60 pt-3.5">
-              <p className="text-[15px] font-semibold">Turni lavoro</p>
+            <div className="mt-5 border-t border-border/60 pt-4">
+              <p className="text-lg font-semibold leading-snug">Importa direttamente nel calendario Turni lavoro</p>
               {!cal ? (
                 <>
-                  <p className="mt-1.5 text-sm leading-snug text-muted-foreground">
-                    Un calendario in abbonamento che si aggiorna da solo a ogni modifica. Si attiva solo con il tuo codice personale; i
-                    turni vengono salvati online e li vede chi ha l’indirizzo.
-                  </p>
+                  <p className="mt-2 text-[15px] leading-snug text-foreground/80">Si aggiorna automaticamente. Turni salvati online.</p>
                   <input
                     type="password"
                     autoComplete="off"
@@ -2643,7 +2653,7 @@ function Index() {
                     className="mt-2 flex min-h-[46px] w-full items-center justify-center rounded-[14px] text-[15px] font-semibold text-foreground disabled:opacity-40"
                     style={{ backgroundColor: "var(--glass-chip)" }}
                   >
-                    Attiva Turni lavoro
+                    Attiva
                   </button>
                 </>
               ) : (

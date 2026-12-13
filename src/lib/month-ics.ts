@@ -95,7 +95,7 @@ function dayEvent(person: string, { date, data }: IcsDay, stamp: string, hours: 
     // Ferie o ROL sull'intero turno, o ore sole in un giorno vuoto: evento a giornata intera
     const next = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
     lines.push(`DTSTART;VALUE=DATE:${dateStr(date)}`, `DTEND;VALUE=DATE:${dateStr(next)}`);
-    lines.push(`SUMMARY:${leave.kind === "ferie" ? "Ferie" : "ROL"} ${hoursLabel(leave.min)}`);
+    lines.push(`SUMMARY:${leave.kind === "ferie" ? "Ferie" : leave.kind === "festivo" ? "Festivo" : "ROL"} ${hoursLabel(leave.min)}`);
     notes.push(`Ore: ${durLabel(leave.min)}`);
   } else {
     let start: string;

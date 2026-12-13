@@ -37,7 +37,7 @@ const TIME_RE = /^\d{2}:\d{2}$/;
 function cleanLeave(raw: unknown): Leave | undefined {
   if (!isRecord(raw)) return undefined;
   if (typeof raw.min === "number" && Number.isFinite(raw.min) && raw.min > 0 && raw.min <= LEAVE_MAX_MIN) {
-    return { min: Math.round(raw.min), kind: raw.kind === "ferie" ? "ferie" : "rol" };
+    return { min: Math.round(raw.min), kind: raw.kind === "ferie" ? "ferie" : raw.kind === "festivo" ? "festivo" : "rol" };
   }
   if (raw.all === true) return raw.kind === "ferie" ? { all: true, kind: "ferie" } : { all: true };
   if (typeof raw.start === "string" && typeof raw.end === "string" && TIME_RE.test(raw.start) && TIME_RE.test(raw.end)) {

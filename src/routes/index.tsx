@@ -1256,7 +1256,7 @@ function Index() {
   const exportCalendar = () => {
     if (!hasMonth) return;
     if (countIcsEvents(monthDays) === 0) {
-      setBackupNote({ title: "Nessun evento da esportare", body: "In questo mese non ci sono turni, ferie o ROL." });
+      setBackupNote({ title: "Nessun evento da esportare", body: "In questo mese non ci sono turni, ferie, ROL o festivi." });
       return;
     }
     setCalendarAsk(true);
@@ -1628,7 +1628,7 @@ function Index() {
                             {leaveAll && data.leave ? (
                               // Ferie/ROL sull'intero turno: l'orario resta salvato ma non si vede
                               <span className="text-[12px] font-bold leading-tight text-foreground sm:text-base">
-                                {data.leave.kind === "ferie" ? "Ferie" : "ROL"}
+                                {data.leave.kind === "ferie" ? "Ferie" : data.leave.kind === "festivo" ? "Festivo" : "ROL"}
                               </span>
                             ) : (
                               <>
@@ -1757,7 +1757,7 @@ function Index() {
                             </div>
                             {t.leave > 0 && (
                               <div className="mt-0.5 flex justify-between text-[13px]">
-                                <span className="text-muted-foreground">Ferie/ROL</span>
+                                <span className="text-muted-foreground">Ferie/ROL/festivi</span>
                                 <span className="font-semibold">{formatHours(t.leave)}</span>
                               </div>
                             )}
@@ -2516,7 +2516,7 @@ function Index() {
           <div className="ios-card glass rounded-[28px] p-5">
             <DialogTitle className="text-lg font-semibold leading-tight tracking-normal">Esporta nel calendario</DialogTitle>
             <p className="mt-2.5 text-sm leading-snug text-muted-foreground">
-              Verrà generato un file .ics con turni, ferie e ROL di {month ? dateCapitalized(month, "MMMM yyyy") : ""}.
+              Verrà generato un file .ics con turni, ferie, ROL e festivi di {month ? dateCapitalized(month, "MMMM yyyy") : ""}.
             </p>
             <p className="mt-2.5 text-sm leading-snug text-muted-foreground">
               Invialo per mail: aprendolo dall’allegato verrà proposto di aggiungere tutti gli eventi al calendario

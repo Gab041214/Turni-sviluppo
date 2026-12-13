@@ -86,7 +86,7 @@ export function buildMonthReport(days: MonthRow[], closeMinutes: number[] = []):
       ot: ot > 0 ? formatHours(ot) : "",
       isOt: ot > 0,
       perm: perm > 0 ? formatHours(perm) : "",
-      permKind: perm > 0 ? (data.leave?.kind === "ferie" ? "F" : "R") : "",
+      permKind: perm > 0 ? (data.leave?.kind === "ferie" ? "F" : data.leave?.kind === "festivo" ? "FE" : "R") : "",
       rest: false,
       // Chi è in ferie tutto il giorno non chiude; con un ROL a fine turno conta l'ultima uscita lavorata.
       closing: data.leave?.side !== "all" && toMinutes(end) !== null && closeMinutes[weekdayIndex(date)] !== undefined && toMinutes(end)! >= closeMinutes[weekdayIndex(date)]!,
@@ -216,7 +216,7 @@ export function buildMonthPdf(args: {
   textRight(report.otHours, X_OT, top + 40, 11, true);
   text("Ferie/ROL", X_DAY, top + 58, 11);
   textRight(report.permHours, X_OT, top + 58, 11, true);
-  text("F = ferie · R = ROL", X_DAY + 62, top + 58, 8, false, 0.5);
+  text("F = ferie · R = ROL · FE = festivo", X_DAY + 62, top + 58, 8, false, 0.5);
   if (note) text(note, X_DAY, top + 76, 9, false, 0.4);
   text(`Generato il ${generatedOn}`, 40, PAGE_H - 28, 8, false, 0.5);
 

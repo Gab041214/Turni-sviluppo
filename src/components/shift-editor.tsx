@@ -21,7 +21,7 @@ import {
   type OvertimeSide,
 } from "@/lib/shifts";
 
-type Panel = "closed" | "edit" | "ot" | "leave";
+type Panel = "closed" | "edit" | "ot" | "leave" | "holiday";
 /** `brk`: pausa scelta a mano (0, 30 o 60 minuti); assente = regola automatica. */
 type ShiftDraft = { rest: boolean; start: string; end: string; brk?: number };
 type OtDraft = { side: OvertimeSide | "all"; dur: string };
@@ -125,11 +125,14 @@ export function DayEditPanels({
   const shiftModified = hasShiftOverride(override);
   const hasOt = !!override?.ot;
   const hasLeave = !!override?.perm;
+  // Giorno festivo: solo in un giorno vuoto, con le sole ore (contano nel totale della settimana).
+  const isHoliday = !!override?.perm && "min" in override.perm && override.perm.kind === "festivo";
   // Straordinario e ROL si escludono a vicenda; lo straordinario vuole un turno. Le ferie/ROL si possono
   // inserire anche in un giorno vuoto (solo ore), ma non se è segnato "a riposo".
   const canOvertime = !!ordinary && !hasLeave;
   const leaveOnly = !ordinary;
-  const canLeave = leaveOnly ? !override?.rest : !hasOt;
+  const canLeave = leaveOnly ? !override?.rest && !isHoliday : !hasOt;
+  const canHoliday = leaveOnly && !override?.rest && (!hasLeave || isHoliday);
 
   const openEdit = () => {
     setDraft(draftFromShift(override, fileShift));
@@ -145,6 +148,11 @@ export function DayEditPanels({
     setLeaveDraft(leaveDraftFrom(override?.perm));
     setChoosingKind(false);
     setPanel("leave");
+  };
+  const openHoliday = () => {
+    if (!canHoliday) return;
+    setLeaveDraft(leaveDraftFrom(override?.perm));
+    setPanel("holiday");
   };
   const close = () => setPanel("closed");
 
@@ -202,16 +210,16 @@ export function DayEditPanels({
         </button>
         <button
           type="button"
-          onClick={openOt}
-          disabled={!canOvertime}
+          onClick={leaveOnly ? openHoliday : openOt}
+          disabled={leaveOnly ? !canHoliday : !canOvertime}
           aria-expanded={false}
           className={collapsedClass}
         >
-          <span className="text-[13px] font-semibold">Straordinario</span>
-          {hasOt && (
+          <span className="text-[13px] font-semibold">{leaveOnly ? "Festivo" : "Straordinario"}</span>
+          {(leaveOnly ? isHoliday : hasOt) && (
             <span
               role="img"
-              aria-label="Con straordinario"
+              aria-label={leaveOnly ? "Giorno festivo" : "Con straordinario"}
               className="absolute right-2 top-2 size-2 rounded-full"
               style={{ backgroundColor: accent }}
             />
@@ -226,7 +234,7 @@ export function DayEditPanels({
           className={collapsedClass}
         >
           <span className="text-[13px] font-semibold">Ferie e ROL</span>
-          {hasLeave && (
+          {hasLeave && !isHoliday && (
             <span
               role="img"
               aria-label="Con ferie o ROL"
@@ -390,6 +398,97 @@ export function DayEditPanels({
             >
               <Undo2 className="size-[18px]" aria-hidden="true" />
               Ripristina turno originale
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (panel === "holiday" && leaveOnly) {
+    // Giorno festivo: servono solo le ore (da 30 minuti fino a 12 ore), non gli orari.
+    const durMin = toMinutes(leaveDraft.dur);
+    const durValid = durMin !== null && durMin > 0 && durMin <= LEAVE_MAX_MIN && durMin % LEAVE_STEP_MIN === 0;
+    const durInfo =
+      durMin === null || durMin === 0
+        ? "Inserisci le ore del giorno festivo."
+        : durMin > LEAVE_MAX_MIN
+          ? "Al massimo 12 ore."
+          : durMin % LEAVE_STEP_MIN !== 0
+            ? "Le ore vanno inserite a passi di 30 minuti."
+            : `Ore del giorno festivo: ${formatHours(durMin)}`;
+    return (
+      <div ref={cardRef} className={cardClass}>
+        <button
+          type="button"
+          onClick={close}
+          aria-expanded
+          className="flex w-full items-center justify-between gap-2 rounded-md text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <h3 className="text-lg font-semibold">Festivo</h3>
+          <span className="inline-flex items-center gap-2.5">
+            {isHoliday && (
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="size-2 rounded-full" style={{ backgroundColor: accent }} />
+                Aggiunto
+              </span>
+            )}
+            <ChevronDown className="size-5 shrink-0 rotate-180" />
+          </span>
+        </button>
+
+        <div className="mt-1 flex flex-col gap-3">
+          <div className="text-base text-muted-foreground">{subtitle}</div>
+
+          <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+            Inserisci le ore del giorno festivo (ore e minuti)
+            <input
+              type="time"
+              step={LEAVE_STEP_MIN * 60}
+              value={leaveDraft.dur}
+              onChange={(ev) => setLeaveDraft({ ...leaveDraft, dur: ev.target.value })}
+              className={inputClass}
+              style={{ backgroundColor: "var(--glass-chip)" }}
+            />
+          </label>
+
+          <div className="min-h-5 text-sm text-muted-foreground">{durInfo}</div>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={close}
+              className="min-h-11 flex-1 rounded-xl border border-border text-[15px] text-foreground"
+            >
+              Annulla
+            </button>
+            <button
+              type="button"
+              disabled={!durValid}
+              onClick={() => {
+                if (durValid && durMin !== null) {
+                  onSaveLeave({ min: durMin, kind: "festivo" });
+                  close();
+                }
+              }}
+              className="min-h-11 flex-1 rounded-xl text-[15px] font-semibold disabled:opacity-40"
+              style={{ backgroundColor: accent, color: accentText }}
+            >
+              Salva
+            </button>
+          </div>
+
+          {isHoliday && (
+            <button
+              type="button"
+              onClick={() => {
+                onRemoveLeave();
+                close();
+              }}
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border text-[15px] text-foreground"
+            >
+              <Minus className="size-[18px]" aria-hidden="true" />
+              Rimuovi festivo
             </button>
           )}
         </div>

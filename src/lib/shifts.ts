@@ -12,8 +12,8 @@ export type Overtime = { side: OvertimeSide; min: number } | { side: "all" };
  * Ferie/ROL: tutto il turno, oppure una fascia che coincide con l'inizio o con la fine del turno
  * (`start` e `end` in "HH:MM"). Le ore di ROL si tolgono dal giorno ma contano nei totali.
  */
-export type LeaveKind = "ferie" | "rol";
-/** Ferie/ROL in un giorno vuoto (senza turno): solo le ore, tra `LEAVE_STEP_MIN` e `LEAVE_MAX_MIN` minuti. */
+export type LeaveKind = "ferie" | "rol" | "festivo";
+/** Ferie/ROL/festivo in un giorno vuoto (senza turno): solo le ore, tra `LEAVE_STEP_MIN` e `LEAVE_MAX_MIN` minuti. */
 export type Leave = { all: true; kind?: LeaveKind } | { min: number; kind: LeaveKind } | { start: string; end: string };
 
 export const LEAVE_MAX_MIN = 12 * 60;

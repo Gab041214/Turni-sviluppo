@@ -1348,10 +1348,10 @@ function Index() {
     setCal(keys);
   };
   // Azioni delicate ("Nuovo indirizzo", "Disattiva e cancella online"): chiedono di nuovo il codice personale.
-  const [calGuard, setCalGuard] = useState<null | "renew" | "disable">(null);
+  const [calGuard, setCalGuard] = useState<null | "renew" | "disable" | "copy" | "add">(null);
   const [calGuardCode, setCalGuardCode] = useState("");
   const [calGuardError, setCalGuardError] = useState(false);
-  const askCalGuard = (action: "renew" | "disable") => {
+  const askCalGuard = (action: "renew" | "disable" | "copy" | "add") => {
     setCalGuard(action);
     setCalGuardCode("");
     setCalGuardError(false);
@@ -1366,7 +1366,10 @@ function Index() {
     setCalGuard(null);
     setCalGuardCode("");
     setCalGuardError(false);
-    void (action === "renew" ? renewCal() : disableCal());
+    if (action === "renew") void renewCal();
+    else if (action === "disable") void disableCal();
+    else if (action === "copy") void copyCalUrl();
+    else window.location.href = calUrls(cal.token).webcal;
   };
   const disableCal = async () => {
     if (!cal) return;
@@ -2728,17 +2731,18 @@ function Index() {
                     {calStatus === "nokv" && "Manca il collegamento all’archivio KV (CALENDARIO) in questa versione."}
                     {calStatus === "idle" && "Attivo."}
                   </p>
-                  <a
-                    href={calUrls(cal.token).webcal}
+                  <button
+                    type="button"
+                    onClick={() => askCalGuard("add")}
                     className="mt-3 flex min-h-[46px] w-full items-center justify-center rounded-[14px] text-[15px] font-semibold"
                     style={{ backgroundColor: accent, color: contrastTextColor(accent) }}
                   >
                     Aggiungi al Calendario
-                  </a>
+                  </button>
                   <div className="mt-2 flex gap-2">
                     <button
                       type="button"
-                      onClick={copyCalUrl}
+                      onClick={() => askCalGuard("copy")}
                       className="flex min-h-[44px] flex-1 items-center justify-center rounded-[14px] text-[14px] font-semibold text-foreground"
                       style={{ backgroundColor: "var(--glass-chip)" }}
                     >
@@ -2764,7 +2768,14 @@ function Index() {
                   {calGuard && (
                     <div className="mt-3 rounded-[14px] p-3" style={{ backgroundColor: "var(--glass-chip)" }}>
                       <p className="text-[14px] font-semibold leading-snug">
-                        {calGuard === "renew" ? "Nuovo indirizzo" : "Disattiva e cancella online"}: inserisci il codice personale
+                        {calGuard === "renew"
+                          ? "Nuovo indirizzo"
+                          : calGuard === "disable"
+                            ? "Disattiva e cancella online"
+                            : calGuard === "copy"
+                              ? "Copia indirizzo"
+                              : "Aggiungi al Calendario"}
+                        : inserisci il codice personale
                       </p>
                       <input
                         type="password"

@@ -3,8 +3,9 @@
 
 const CAL_KEY = "turni.cal";
 
-/** token = codice nell'indirizzo pubblico (lettura); code = codice personale per scrivere, resta solo nell'app. */
-export type CalKeys = { token: string; code: string };
+/** token = codice nell'indirizzo pubblico (lettura); code = codice personale per scrivere, resta solo nell'app;
+ *  person = nominativo a cui è legato il calendario (l'invio parte solo quando in app è selezionato lui). */
+export type CalKeys = { token: string; code: string; person?: string };
 
 function random(bytes: number): string {
   const b = crypto.getRandomValues(new Uint8Array(bytes));
@@ -13,8 +14,8 @@ function random(bytes: number): string {
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-export function newCalKeys(code: string): CalKeys {
-  return { token: random(24), code };
+export function newCalKeys(code: string, person?: string): CalKeys {
+  return { token: random(24), code, person };
 }
 
 export function loadCalKeys(): CalKeys | null {
@@ -22,7 +23,9 @@ export function loadCalKeys(): CalKeys | null {
     const raw = localStorage.getItem(CAL_KEY);
     if (!raw) return null;
     const v = JSON.parse(raw) as Partial<CalKeys>;
-    return typeof v.token === "string" && typeof v.code === "string" ? { token: v.token, code: v.code } : null;
+    return typeof v.token === "string" && typeof v.code === "string"
+      ? { token: v.token, code: v.code, person: typeof v.person === "string" ? v.person : undefined }
+      : null;
   } catch {
     return null;
   }

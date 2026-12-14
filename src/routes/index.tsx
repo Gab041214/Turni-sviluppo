@@ -679,13 +679,16 @@ function Index() {
   const [calendarAsk, setCalendarAsk] = useState(false);
   // Calendario in abbonamento "Turni lavoro": codici (nel dispositivo) e stato dell'ultimo invio.
   const [cal, setCal] = useState<CalKeys | null>(null);
-  const [calStatus, setCalStatus] = useState<"idle" | "sending" | "ok" | "error" | "code" | "off" | "nokv">("idle");
+  const [calStatus, setCalStatus] = useState<"idle" | "sending" | "ok" | "error" | "code" | "off" | "nokv" | "paused">("idle");
   const [calCodeDraft, setCalCodeDraft] = useState("");
   const [calSyncedAt, setCalSyncedAt] = useState("");
   const [calCopied, setCalCopied] = useState(false);
   const [calTick, setCalTick] = useState(0);
   const calSentRef = useRef("");
-  useEffect(() => setCal(loadCalKeys()), []);
+  useEffect(() => {
+    const keys = loadCalKeys();
+    setCal(keys);
+  }, []);
   // Il pulsante Calendario è nascosto: compare e sparisce con 5 tocchi sulla scritta "Mese". "Turni lavoro" continua a funzionare anche con il pulsante nascosto.
   const [calUnlocked, setCalUnlocked] = useState(false);
   const calTaps = useRef({ n: 0, t: 0 });
@@ -1328,6 +1331,18 @@ function Index() {
   // A ogni modifica il file del calendario "Turni lavoro" viene reinviato (dopo una breve attesa).
   useEffect(() => {
     if (!cal || !selected || calendarDays.length === 0) return;
+    // Calendario legato a un nominativo: con un altro nome selezionato l'invio resta in pausa.
+    if (cal.person && cal.person !== selected) {
+      setCalStatus("paused");
+      return;
+    }
+    if (!cal.person) {
+      // Calendario attivato prima di questa novità: si lega al nome selezionato la prima volta.
+      const bound = { ...cal, person: selected };
+      saveCalKeys(bound);
+      setCal(bound);
+      return;
+    }
     const ics = buildMonthIcs(selected, calendarDays, hours, new Date(), true);
     const signature = ics.replace(/^DTSTAMP:.*$/gm, "");
     if (signature === calSentRef.current) return;
@@ -1345,8 +1360,8 @@ function Index() {
     }, 2500);
     return () => clearTimeout(timer);
   }, [cal, selected, calendarDays, hours, calTick]);
-  const enableCal = (code: string) => {
-    const keys = newCalKeys(code.trim());
+  const enableCal = (code: string, person: string = selected) => {
+    const keys = newCalKeys(code.trim(), person);
     saveCalKeys(keys);
     calSentRef.current = "";
     setCalStatus("idle");
@@ -1387,7 +1402,7 @@ function Index() {
   const renewCal = async () => {
     if (!cal) return;
     await deleteCalendar(cal);
-    enableCal(cal.code);
+    enableCal(cal.code, cal.person ?? selected);
   };
   const copyCalUrl = async () => {
     if (!cal) return;
@@ -2701,7 +2716,7 @@ function Index() {
               <p className="text-lg font-semibold leading-snug">Importa direttamente nel calendario Turni lavoro</p>
               {!cal ? (
                 <>
-                  <p className="mt-2 text-[15px] leading-snug text-foreground/80">Si aggiorna automaticamente. Turni salvati online.</p>
+                  <p className="mt-2 text-[15px] leading-snug text-foreground/80">Si aggiorna automaticamente. Turni salvati online. Si collega al nome selezionato ora{selected ? `: ${selected}` : ""}.</p>
                   <input
                     type="password"
                     autoComplete="off"
@@ -2714,7 +2729,7 @@ function Index() {
                   />
                   <button
                     type="button"
-                    disabled={calCodeDraft.trim().length < 8}
+                    disabled={calCodeDraft.trim().length < 8 || !selected}
                     onClick={() => {
                       enableCal(calCodeDraft);
                       setCalCodeDraft("");
@@ -2734,8 +2749,10 @@ function Index() {
                     {calStatus === "code" && "Codice personale sbagliato. Disattiva e riprova."}
                     {calStatus === "off" && "Manca il segreto CALENDARIO_CODICE (o è più corto di 8 caratteri) in questa versione."}
                     {calStatus === "nokv" && "Manca il collegamento all’archivio KV (CALENDARIO) in questa versione."}
+                    {calStatus === "paused" && `In pausa: seleziona ${cal.person} per aggiornare il calendario.`}
                     {calStatus === "idle" && "Attivo."}
                   </p>
+                  {cal.person && <p className="mt-1 text-sm font-semibold leading-snug text-foreground/80">Collegato a: {cal.person}</p>}
                   <button
                     type="button"
                     onClick={() => askCalGuard("add")}

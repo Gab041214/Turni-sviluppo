@@ -702,8 +702,13 @@ function Index() {
   const tapUnlockCalendar = () => {
     const now = Date.now();
     const c = calTaps.current;
-    c.n = now - c.t > 3000 ? 1 : c.n + 1;
-    c.t = now;
+    // I 5 tocchi devono stare tutti entro 2 secondi dal primo.
+    if (c.n === 0 || now - c.t > 2000) {
+      c.n = 1;
+      c.t = now;
+    } else {
+      c.n += 1;
+    }
     if (c.n < 5) return;
     c.n = 0;
     const next = !calUnlocked;

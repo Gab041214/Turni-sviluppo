@@ -683,7 +683,6 @@ function Index() {
   const [calStatuses, setCalStatuses] = useState<Record<string, CalStatus>>({});
   const [calSyncedAts, setCalSyncedAts] = useState<Record<string, string>>({});
   const [calCodeDraft, setCalCodeDraft] = useState("");
-  const [calPerson, setCalPerson] = useState("");
   const [calCopied, setCalCopied] = useState("");
   const [calTick, setCalTick] = useState(0);
   const calSentRef = useRef<Record<string, string>>({});
@@ -1435,9 +1434,8 @@ function Index() {
       // appunti non disponibili
     }
   };
-  // Nomi dell'app che non hanno ancora un calendario, e quello scelto per il prossimo.
-  const calAvailable = sortedOptions.filter((n) => !cals.some((c) => c.person === n));
-  const calTarget = calAvailable.includes(calPerson) ? calPerson : calAvailable.includes(selected) ? selected : (calAvailable[0] ?? "");
+  // Nella finestra si vede solo il calendario del nome selezionato; gli altri continuano ad aggiornarsi in background.
+  const calMine = cals.filter((c) => c.person === selected);
   // Esporta il mese mostrato nel calendario del telefono (file .ics): un evento per ogni turno, ferie o ROL.
   const exportCalendar = () => {
     if (!hasMonth) return;
@@ -2738,10 +2736,11 @@ function Index() {
 
             <div className="mt-5 border-t border-border/60 pt-4">
               <p className="text-lg font-semibold leading-snug">Importa direttamente nel calendario Orari</p>
-              {cals.length === 0 && (
+              {!selected && <p className="mt-2 text-[15px] leading-snug text-foreground/80">Seleziona un nome per vedere il suo calendario.</p>}
+              {selected && calMine.length === 0 && (
                 <p className="mt-2 text-[15px] leading-snug text-foreground/80">Si aggiorna automaticamente. Turni salvati online.</p>
               )}
-              {cals.map((c) => {
+              {calMine.map((c) => {
                 const st = calStatuses[c.token] ?? "idle";
                 return (
                   <div key={c.token} className="mt-3 rounded-[16px] p-3" style={{ backgroundColor: "var(--glass-chip)" }}>
@@ -2838,42 +2837,24 @@ function Index() {
                   </div>
                 );
               })}
-              {calAvailable.length > 0 && (
+              {selected && calMine.length === 0 && (
                 <div className="mt-4">
-                  <p className="text-[15px] font-semibold leading-snug">{cals.length === 0 ? "Per quale nome?" : "Aggiungi un altro calendario"}</p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {calAvailable.map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        aria-pressed={n === calTarget}
-                        onClick={() => setCalPerson(n)}
-                        className="min-h-9 rounded-full px-3 text-[14px] font-semibold text-foreground"
-                        style={
-                          n === calTarget
-                            ? { backgroundColor: accent, color: contrastTextColor(accent) }
-                            : { backgroundColor: "var(--glass-chip)" }
-                        }
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
+                  <p className="text-[15px] font-semibold leading-snug">Attiva il calendario per {selected}</p>
                   <input
                     type="password"
                     autoComplete="off"
                     value={calCodeDraft}
                     onChange={(ev) => setCalCodeDraft(ev.target.value)}
-                    placeholder={calTarget ? `Codice personale di ${calTarget}` : "Codice personale"}
+                    placeholder={`Codice personale di ${selected}`}
                     aria-label="Codice personale"
                     className="mt-3 min-h-[46px] w-full rounded-[14px] px-3.5 text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
                     style={{ backgroundColor: "var(--glass-chip)" }}
                   />
                   <button
                     type="button"
-                    disabled={calCodeDraft.trim().length < 8 || !calTarget}
+                    disabled={calCodeDraft.trim().length < 8}
                     onClick={() => {
-                      enableCal(calCodeDraft, calTarget);
+                      enableCal(calCodeDraft, selected);
                       setCalCodeDraft("");
                     }}
                     className="mt-2 flex min-h-[46px] w-full items-center justify-center rounded-[14px] text-[15px] font-semibold text-foreground disabled:opacity-40"

@@ -2752,7 +2752,7 @@ function Index() {
                       {st === "error" && "Invio non riuscito: riprovo appena torna la rete."}
                       {st === "code" && "Codice personale sbagliato. Disattiva e riprova."}
                       {st === "name" && `Questo codice non è abilitato per ${c.person ?? "questo nome"}, o il calendario è di un'altra persona.`}
-                      {st === "off" && "Manca il segreto CALENDARIO_CODICE o CALENDARI_CODICI (codici di almeno 8 caratteri) in questa versione."}
+                      {st === "off" && "Manca il segreto CALENDARIO_CODICE o CODICI_COLLEGHI (codici di almeno 8 caratteri) in questa versione."}
                       {st === "nokv" && "Manca il collegamento all’archivio KV (CALENDARIO) in questa versione."}
                       {st === "paused" && `In pausa: ${c.person} non è più tra i nomi dell’app.`}
                       {st === "idle" && "Attivo."}

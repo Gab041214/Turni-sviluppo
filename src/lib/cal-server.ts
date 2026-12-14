@@ -15,7 +15,7 @@ const MAX_BYTES = 600_000;
 
 const norm = (s: string) => s.trim().toLocaleLowerCase("it");
 
-/** CALENDARIO_CODICI: "Nome=codice;Nome2=codice2" (anche una voce per riga); i codici corti vengono ignorati. */
+/** CALENDARI_CODICI: "Nome=codice;Nome2=codice2" (anche una voce per riga); i codici corti vengono ignorati. */
 function parseCodes(raw: string | null): Map<string, string> {
   const m = new Map<string, string>();
   for (const part of (raw ?? "").split(/[;\n]/)) {
@@ -77,12 +77,9 @@ export async function handleCalendarRequest(request: Request, env: unknown): Pro
 
   if (request.method !== "PUT" && request.method !== "DELETE") return text("Metodo non consentito", 405);
   // Codici: CALENDARIO_CODICE = codice principale (può scrivere per qualsiasi nome);
-  // CALENDARIO_CODICI = "Nome=codice;Nome2=codice2": ogni codice vale solo per il proprio nome.
+  // CALENDARI_CODICI = "Nome=codice;Nome2=codice2": ogni codice vale solo per il proprio nome.
   const master = (await findBinding<string>(request, env, "CALENDARIO_CODICE"))?.trim();
-  // Accettato anche il nome senza la O (CALENDARI_CODICI), digitato così su Cloudflare.
-  const list = parseCodes(
-    (await findBinding<string>(request, env, "CALENDARIO_CODICI")) ?? (await findBinding<string>(request, env, "CALENDARI_CODICI")),
-  );
+  const list = parseCodes(await findBinding<string>(request, env, "CALENDARI_CODICI"));
   const hasMaster = !!master && master.length >= 8;
   if (!hasMaster && list.size === 0) return text("Funzione non attiva", 503);
   const code = (request.headers.get("x-access-code") ?? "").trim();

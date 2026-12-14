@@ -679,7 +679,7 @@ function Index() {
   const [calendarAsk, setCalendarAsk] = useState(false);
   // Calendario in abbonamento "Turni lavoro": codici (nel dispositivo) e stato dell'ultimo invio.
   const [cal, setCal] = useState<CalKeys | null>(null);
-  const [calStatus, setCalStatus] = useState<"idle" | "sending" | "ok" | "error" | "code" | "off" | "nokv" | "paused">("idle");
+  const [calStatus, setCalStatus] = useState<"idle" | "sending" | "ok" | "error" | "code" | "off" | "nokv" | "name" | "paused">("idle");
   const [calCodeDraft, setCalCodeDraft] = useState("");
   const [calSyncedAt, setCalSyncedAt] = useState("");
   const [calCopied, setCalCopied] = useState(false);
@@ -2747,7 +2747,8 @@ function Index() {
                     {calStatus === "ok" && `Aggiornato alle ${calSyncedAt}. Il telefono lo rilegge da solo.`}
                     {calStatus === "error" && "Invio non riuscito: riprovo appena torna la rete."}
                     {calStatus === "code" && "Codice personale sbagliato. Disattiva e riprova."}
-                    {calStatus === "off" && "Manca il segreto CALENDARIO_CODICE (o è più corto di 8 caratteri) in questa versione."}
+                    {calStatus === "name" && `Questo codice non è abilitato per ${cal.person ?? "questo nome"}, o il calendario è di un'altra persona.`}
+                    {calStatus === "off" && "Manca il segreto CALENDARIO_CODICE o CALENDARIO_CODICI (codici di almeno 8 caratteri) in questa versione."}
                     {calStatus === "nokv" && "Manca il collegamento all’archivio KV (CALENDARIO) in questa versione."}
                     {calStatus === "paused" && `In pausa: seleziona ${cal.person} per aggiornare il calendario.`}
                     {calStatus === "idle" && "Attivo."}

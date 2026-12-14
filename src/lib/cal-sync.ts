@@ -46,16 +46,24 @@ export function calUrls(token: string): { https: string; webcal: string } {
   return { https: `https://${host}/cal/${token}.ics`, webcal: `webcal://${host}/cal/${token}.ics` };
 }
 
-/** Invia il file all'archivio: "ok", "code" (codice personale sbagliato), "off" (manca il segreto sul server), "nokv" (manca l'archivio KV) oppure "error" (rete o altro). */
-export async function pushCalendar(keys: CalKeys, ics: string): Promise<"ok" | "code" | "off" | "nokv" | "error"> {
+/** Intestazioni di ogni richiesta: codice personale e nome a cui è legato il calendario. */
+function authHeaders(keys: CalKeys): Record<string, string> {
+  return { "x-access-code": keys.code, "x-person": encodeURIComponent(keys.person ?? "") };
+}
+
+/** Invia il file all'archivio: "ok", "code" (codice personale sbagliato), "name" (codice non valido per questo nome o calendario di un altro), "off" (manca il segreto sul server), "nokv" (manca l'archivio KV) oppure "error" (rete o altro). */
+export async function pushCalendar(keys: CalKeys, ics: string): Promise<"ok" | "code" | "name" | "off" | "nokv" | "error"> {
   try {
     const res = await fetch(`/api/cal/${keys.token}`, {
       method: "PUT",
-      headers: { "x-access-code": keys.code, "content-type": "text/calendar" },
+      headers: { ...authHeaders(keys), "content-type": "text/calendar" },
       body: ics,
     });
     if (res.ok) return "ok";
-    if (res.status === 403) return "code";
+    if (res.status === 403) {
+      const t = await res.text();
+      return t.includes("nome") || t.includes("altra persona") ? "name" : "code";
+    }
     if (res.status === 503) return (await res.text()).includes("Archivio") ? "nokv" : "off";
     return "error";
   } catch {
@@ -66,7 +74,7 @@ export async function pushCalendar(keys: CalKeys, ics: string): Promise<"ok" | "
 /** Elimina il calendario dall'archivio; true se eliminato (o già assente). */
 export async function deleteCalendar(keys: CalKeys): Promise<boolean> {
   try {
-    const res = await fetch(`/api/cal/${keys.token}`, { method: "DELETE", headers: { "x-access-code": keys.code } });
+    const res = await fetch(`/api/cal/${keys.token}`, { method: "DELETE", headers: authHeaders(keys) });
     return res.ok;
   } catch {
     return false;

@@ -13,6 +13,21 @@ type Kv = {
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,64}$/;
 const MAX_BYTES = 600_000;
 
+const norm = (s: string) => s.trim().toLocaleLowerCase("it");
+
+/** CALENDARIO_CODICI: "Nome=codice;Nome2=codice2" (anche una voce per riga); i codici corti vengono ignorati. */
+function parseCodes(raw: string | null): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const part of (raw ?? "").split(/[;\n]/)) {
+    const i = part.indexOf("=");
+    if (i < 1) continue;
+    const name = norm(part.slice(0, i));
+    const c = part.slice(i + 1).trim();
+    if (name && c.length >= 8) m.set(name, c);
+  }
+  return m;
+}
+
 async function sha256(text: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -61,19 +76,46 @@ export async function handleCalendarRequest(request: Request, env: unknown): Pro
   }
 
   if (request.method !== "PUT" && request.method !== "DELETE") return text("Metodo non consentito", 405);
-  // Senza il segreto CALENDARIO_CODICE sul Worker la funzione è spenta per tutti.
-  const secret = (await findBinding<string>(request, env, "CALENDARIO_CODICE"))?.trim();
-  if (!secret || secret.length < 8) return text("Funzione non attiva", 503);
+  // Codici: CALENDARIO_CODICE = codice principale (può scrivere per qualsiasi nome);
+  // CALENDARIO_CODICI = "Nome=codice;Nome2=codice2": ogni codice vale solo per il proprio nome.
+  const master = (await findBinding<string>(request, env, "CALENDARIO_CODICE"))?.trim();
+  const list = parseCodes(await findBinding<string>(request, env, "CALENDARIO_CODICI"));
+  const hasMaster = !!master && master.length >= 8;
+  if (!hasMaster && list.size === 0) return text("Funzione non attiva", 503);
   const code = (request.headers.get("x-access-code") ?? "").trim();
-  if (!code || (await sha256(code)) !== (await sha256(secret))) return text("Codice non valido", 403);
+  let person = "";
+  try {
+    person = norm(decodeURIComponent(request.headers.get("x-person") ?? ""));
+  } catch {
+    // intestazione non valida: nome vuoto
+  }
+  const hash = code ? await sha256(code) : "";
+  const isAdmin = hasMaster && !!code && hash === (await sha256(master!));
+  if (!isAdmin) {
+    const mine = person ? list.get(person) : undefined;
+    if (!code || !mine || hash !== (await sha256(mine))) {
+      let valid = false;
+      if (code) for (const c of list.values()) if ((await sha256(c)) === hash) valid = true;
+      return text(valid ? "Codice non valido per questo nome" : "Codice non valido", 403);
+    }
+  }
+  // Ogni calendario appartiene a un nome (registrato al primo invio): gli altri non possono toccarlo.
+  const ownerKey = `own:${token}`;
+  const owner = await kv.get(ownerKey);
+  if (!isAdmin) {
+    const exists = (await kv.get(`ics:${token}`)) !== null;
+    if (owner ? owner !== person : exists) return text("Calendario di un'altra persona", 403);
+  }
 
   if (request.method === "DELETE") {
     await kv.delete(`ics:${token}`);
+    await kv.delete(ownerKey);
     return text("Eliminato", 200);
   }
 
   const body = await request.text();
   if (body.length > MAX_BYTES || !body.startsWith("BEGIN:VCALENDAR")) return text("File non valido", 400);
   await kv.put(`ics:${token}`, body);
+  if (person && !owner) await kv.put(ownerKey, person);
   return text("Salvato", 200);
 }

@@ -1347,6 +1347,27 @@ function Index() {
     setCalStatus("idle");
     setCal(keys);
   };
+  // Azioni delicate ("Nuovo indirizzo", "Disattiva e cancella online"): chiedono di nuovo il codice personale.
+  const [calGuard, setCalGuard] = useState<null | "renew" | "disable">(null);
+  const [calGuardCode, setCalGuardCode] = useState("");
+  const [calGuardError, setCalGuardError] = useState(false);
+  const askCalGuard = (action: "renew" | "disable") => {
+    setCalGuard(action);
+    setCalGuardCode("");
+    setCalGuardError(false);
+  };
+  const confirmCalGuard = () => {
+    if (!cal || !calGuard) return;
+    if (calGuardCode.trim() !== cal.code.trim()) {
+      setCalGuardError(true);
+      return;
+    }
+    const action = calGuard;
+    setCalGuard(null);
+    setCalGuardCode("");
+    setCalGuardError(false);
+    void (action === "renew" ? renewCal() : disableCal());
+  };
   const disableCal = async () => {
     if (!cal) return;
     await deleteCalendar(cal);
@@ -2725,7 +2746,7 @@ function Index() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void renewCal()}
+                      onClick={() => askCalGuard("renew")}
                       className="flex min-h-[44px] flex-1 items-center justify-center rounded-[14px] text-[14px] font-semibold text-foreground"
                       style={{ backgroundColor: "var(--glass-chip)" }}
                     >
@@ -2734,12 +2755,50 @@ function Index() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => void disableCal()}
+                    onClick={() => askCalGuard("disable")}
                     className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-[14px] text-[14px] font-semibold text-foreground"
                     style={{ backgroundColor: "var(--glass-chip)" }}
                   >
                     Disattiva e cancella online
                   </button>
+                  {calGuard && (
+                    <div className="mt-3 rounded-[14px] p-3" style={{ backgroundColor: "var(--glass-chip)" }}>
+                      <p className="text-[14px] font-semibold leading-snug">
+                        {calGuard === "renew" ? "Nuovo indirizzo" : "Disattiva e cancella online"}: inserisci il codice personale
+                      </p>
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        value={calGuardCode}
+                        onChange={(ev) => {
+                          setCalGuardCode(ev.target.value);
+                          setCalGuardError(false);
+                        }}
+                        placeholder="Codice personale"
+                        aria-label="Codice personale"
+                        className="mt-2 min-h-[44px] w-full rounded-[12px] bg-background/60 px-3 text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                      />
+                      {calGuardError && <p className="mt-1.5 text-[13px] text-destructive">Codice sbagliato.</p>}
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setCalGuard(null)}
+                          className="flex min-h-[44px] flex-1 items-center justify-center rounded-[12px] bg-background/60 text-[14px] font-semibold text-foreground"
+                        >
+                          Annulla
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!calGuardCode.trim()}
+                          onClick={confirmCalGuard}
+                          className="flex min-h-[44px] flex-1 items-center justify-center rounded-[12px] text-[14px] font-semibold disabled:opacity-40"
+                          style={{ backgroundColor: accent, color: contrastTextColor(accent) }}
+                        >
+                          Conferma
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
             </div>

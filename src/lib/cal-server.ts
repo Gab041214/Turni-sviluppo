@@ -79,7 +79,10 @@ export async function handleCalendarRequest(request: Request, env: unknown): Pro
   // Codici: CALENDARIO_CODICE = codice principale (può scrivere per qualsiasi nome);
   // CALENDARIO_CODICI = "Nome=codice;Nome2=codice2": ogni codice vale solo per il proprio nome.
   const master = (await findBinding<string>(request, env, "CALENDARIO_CODICE"))?.trim();
-  const list = parseCodes(await findBinding<string>(request, env, "CALENDARIO_CODICI"));
+  // Accettato anche il nome senza la O (CALENDARI_CODICI), digitato così su Cloudflare.
+  const list = parseCodes(
+    (await findBinding<string>(request, env, "CALENDARIO_CODICI")) ?? (await findBinding<string>(request, env, "CALENDARI_CODICI")),
+  );
   const hasMaster = !!master && master.length >= 8;
   if (!hasMaster && list.size === 0) return text("Funzione non attiva", 503);
   const code = (request.headers.get("x-access-code") ?? "").trim();

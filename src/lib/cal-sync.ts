@@ -2,6 +2,7 @@
 // Il lato server (archivio e indirizzo pubblico) è in cal-server.ts.
 
 const CAL_KEY = "turni.cal";
+const CALS_KEY = "turni.cals";
 
 /** token = codice nell'indirizzo pubblico (lettura); code = codice personale per scrivere, resta solo nell'app;
  *  person = nominativo a cui è legato il calendario (l'invio parte solo quando in app è selezionato lui). */
@@ -18,23 +19,32 @@ export function newCalKeys(code: string, person?: string): CalKeys {
   return { token: random(24), code, person };
 }
 
-export function loadCalKeys(): CalKeys | null {
+/** Calendari attivati su questo dispositivo (più di uno: uno per nominativo). */
+export function loadCals(): CalKeys[] {
   try {
-    const raw = localStorage.getItem(CAL_KEY);
-    if (!raw) return null;
-    const v = JSON.parse(raw) as Partial<CalKeys>;
-    return typeof v.token === "string" && typeof v.code === "string"
-      ? { token: v.token, code: v.code, person: typeof v.person === "string" ? v.person : undefined }
-      : null;
+    const parse = (v: Partial<CalKeys> | null | undefined): CalKeys | null =>
+      v && typeof v.token === "string" && typeof v.code === "string"
+        ? { token: v.token, code: v.code, person: typeof v.person === "string" ? v.person : undefined }
+        : null;
+    const raw = localStorage.getItem(CALS_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw) as unknown;
+      return Array.isArray(arr) ? arr.map((x) => parse(x as Partial<CalKeys>)).filter((x): x is CalKeys => !!x) : [];
+    }
+    // Versione precedente: un solo calendario.
+    const old = localStorage.getItem(CAL_KEY);
+    const one = old ? parse(JSON.parse(old) as Partial<CalKeys>) : null;
+    return one ? [one] : [];
   } catch {
-    return null;
+    return [];
   }
 }
 
-export function saveCalKeys(keys: CalKeys | null): void {
+export function saveCals(list: CalKeys[]): void {
   try {
-    if (keys) localStorage.setItem(CAL_KEY, JSON.stringify(keys));
-    else localStorage.removeItem(CAL_KEY);
+    localStorage.removeItem(CAL_KEY);
+    if (list.length) localStorage.setItem(CALS_KEY, JSON.stringify(list));
+    else localStorage.removeItem(CALS_KEY);
   } catch {
     // archivio del dispositivo non disponibile
   }

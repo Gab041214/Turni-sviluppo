@@ -148,9 +148,11 @@ export function buildMonthIcs(
   now: Date = new Date(),
   /** Calendario in abbonamento: nome e suggerimento di rilettura per il telefono. */
   subscription = false,
+  /** Nome del calendario in abbonamento (di norma "Turni lavoro"). */
+  calName = "Turni lavoro",
 ): string {
   const stamp = stampStr(now);
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Calendario Turni//IT", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${subscription ? "Turni lavoro" : "Turni"}`];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Calendario Turni//IT", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${subscription ? calName : "Turni"}`];
   if (subscription) lines.push("REFRESH-INTERVAL;VALUE=DURATION:PT15M", "X-PUBLISHED-TTL:PT15M");
   for (const day of days) lines.push(...dayEvent(person, day, stamp, hours[weekdayIndex(day.date)]));
   lines.push("END:VCALENDAR");

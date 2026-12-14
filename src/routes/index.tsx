@@ -686,17 +686,19 @@ function Index() {
   const [calTick, setCalTick] = useState(0);
   const calSentRef = useRef("");
   useEffect(() => setCal(loadCalKeys()), []);
-  // Il pulsante Calendario è nascosto: compare con 5 tocchi sulla scritta "Mese" (o da solo se "Turni lavoro" è attivo).
+  // Il pulsante Calendario è nascosto: compare e sparisce con 5 tocchi sulla scritta "Mese". "Turni lavoro" continua a funzionare anche con il pulsante nascosto.
   const [calUnlocked, setCalUnlocked] = useState(false);
   const calTaps = useRef({ n: 0, t: 0 });
   useEffect(() => {
     try {
-      setCalUnlocked(localStorage.getItem("turni.cal.visible") === "1");
+      const stored = localStorage.getItem("turni.cal.visible");
+      // Chi aveva già attivato "Turni lavoro" prima di questa novità vede il pulsante senza dover sbloccare.
+      setCalUnlocked(stored === null ? !!loadCalKeys() : stored === "1");
     } catch {
       // memoria non disponibile
     }
   }, []);
-  const calendarVisible = calUnlocked || !!cal;
+  const calendarVisible = calUnlocked;
   const tapUnlockCalendar = () => {
     const now = Date.now();
     const c = calTaps.current;
@@ -704,10 +706,6 @@ function Index() {
     c.t = now;
     if (c.n < 5) return;
     c.n = 0;
-    if (cal) {
-      setBackupNote({ title: "Calendario in uso", body: "Turni lavoro è attivo: disattivalo prima di nascondere il pulsante Calendario." });
-      return;
-    }
     const next = !calUnlocked;
     setCalUnlocked(next);
     try {

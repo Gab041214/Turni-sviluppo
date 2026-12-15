@@ -1406,6 +1406,20 @@ function Index() {
       // appunti non disponibili
     }
   };
+  // Su iPhone la tastiera dei campi del codice sposta la pagina in alto e a volte non la riporta giù: si ricorda la posizione e la si ripristina.
+  useEffect(() => {
+    if (!calendarAsk) return;
+    const saved = window.scrollY;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const restore = () => {
+      for (const ms of [60, 250, 600]) timers.push(setTimeout(() => window.scrollTo(0, saved), ms));
+    };
+    document.addEventListener("focusout", restore);
+    return () => {
+      document.removeEventListener("focusout", restore);
+      restore();
+    };
+  }, [calendarAsk]);
   // Cambio del proprio codice personale (codice attuale + nuovo codice scelto da chi lo usa).
   // Codice salvato non più valido (cambiato o cancellato sul server): si può sostituire senza cambiare indirizzo.
   const [fixDraft, setFixDraft] = useState("");

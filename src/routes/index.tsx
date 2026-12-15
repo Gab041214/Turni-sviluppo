@@ -2914,7 +2914,7 @@ function Index() {
                           onChange={(ev) => setFixDraft(ev.target.value)}
                           placeholder="Codice aggiornato"
                           aria-label="Codice aggiornato"
-                          className="min-h-[44px] w-full rounded-[12px] px-3 text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                          className="min-h-[44px] w-full rounded-[12px] px-3 text-[16px] text-foreground outline-none placeholder:text-muted-foreground"
                           style={{ backgroundColor: "var(--glass-chip)" }}
                         />
                         <button
@@ -3014,7 +3014,7 @@ function Index() {
                             }}
                             placeholder={label}
                             aria-label={label}
-                            className="mt-2 min-h-[44px] w-full rounded-[12px] px-3 text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                            className="mt-2 min-h-[44px] w-full rounded-[12px] px-3 text-[16px] text-foreground outline-none placeholder:text-muted-foreground"
                             style={{ backgroundColor: "var(--glass-chip)" }}
                           />
                         ))}
@@ -3062,7 +3062,7 @@ function Index() {
                           }}
                           placeholder="Codice personale"
                           aria-label="Codice personale"
-                          className="mt-2 min-h-[44px] w-full rounded-[12px] px-3 text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                          className="mt-2 min-h-[44px] w-full rounded-[12px] px-3 text-[16px] text-foreground outline-none placeholder:text-muted-foreground"
                           style={{ backgroundColor: "var(--glass-chip)" }}
                         />
                         {calGuardError && <p className="mt-1.5 text-[13px] text-destructive">Codice sbagliato.</p>}
@@ -3100,7 +3100,7 @@ function Index() {
                     onChange={(ev) => setCalCodeDraft(ev.target.value)}
                     placeholder={`Codice personale di ${selected}`}
                     aria-label="Codice personale"
-                    className="mt-3 min-h-[46px] w-full rounded-[14px] px-3.5 text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                    className="mt-3 min-h-[46px] w-full rounded-[14px] px-3.5 text-[16px] text-foreground outline-none placeholder:text-muted-foreground"
                     style={{ backgroundColor: "var(--glass-chip)" }}
                   />
                   <button
@@ -3141,7 +3141,7 @@ function Index() {
                       }}
                       placeholder="Codice principale"
                       aria-label="Codice principale"
-                      className="mt-2 min-h-[46px] w-full rounded-[14px] px-3.5 text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                      className="mt-2 min-h-[46px] w-full rounded-[14px] px-3.5 text-[16px] text-foreground outline-none placeholder:text-muted-foreground"
                       style={{ backgroundColor: "var(--glass-chip)" }}
                     />
                     {mgrError && <p className="mt-1.5 text-[13px] text-destructive">{mgrError}</p>}
@@ -3235,7 +3235,7 @@ function Index() {
                           }}
                           placeholder="Codice (vuoto = casuale)"
                           aria-label="Codice del collega"
-                          className="mt-3 min-h-[46px] w-full rounded-[14px] px-3.5 text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                          className="mt-3 min-h-[46px] w-full rounded-[14px] px-3.5 text-[16px] text-foreground outline-none placeholder:text-muted-foreground"
                           style={{ backgroundColor: "var(--glass-chip)" }}
                         />
                         <button

@@ -1403,8 +1403,18 @@ function Index() {
     if (action === "renew") void renewCal(c);
     else if (action === "disable") void disableCal(c);
     else if (action === "copy") void copyCalUrl(c);
-    else window.location.href = calUrls(c.token).webcal;
+    else {
+      markCalAdded(c.token);
+      window.location.href = calUrls(c.token).webcal;
+    }
   };
+  // Dopo "Aggiungi al Calendario" la voce resta spenta; torna attiva con "Nuovo indirizzo" (nuova iscrizione da fare).
+  const markCalAdded = (token: string) =>
+    setCals((prev) => {
+      const next = prev.map((x) => (x.token === token ? { ...x, added: true } : x));
+      saveCals(next);
+      return next;
+    });
   const disableCal = async (c: CalKeys) => {
     await deleteCalendar(c);
     delete calSentRef.current[c.token];
@@ -1435,6 +1445,7 @@ function Index() {
     }
   };
   // Cambio del proprio codice personale (codice attuale + nuovo codice scelto da chi lo usa).
+  const [actOpen, setActOpen] = useState<string | null>(null);
   const [chgToken, setChgToken] = useState<string | null>(null);
   const [chgOld, setChgOld] = useState("");
   const [chgNew, setChgNew] = useState("");
@@ -1453,6 +1464,7 @@ function Index() {
     if (calendarAsk) return;
     chgReset();
     setChgDone("");
+    setActOpen(null);
   }, [calendarAsk]);
   const chgSubmit = async (c: CalKeys) => {
     const old = chgOld.trim();
@@ -2838,18 +2850,32 @@ function Index() {
 
       <Dialog open={calendarAsk} onOpenChange={setCalendarAsk}>
         <DialogContent
-          className="top-[max(1rem,calc(50dvh-380px))] max-h-[calc(100dvh-2rem)] w-[360px] max-w-[calc(100vw-1rem)] translate-y-0 gap-3.5 border-0 bg-transparent px-2 pb-3 pt-0 shadow-none sm:rounded-none"
+          className="top-[max(1rem,calc(50dvh-380px))] max-h-[calc(100dvh-2rem)] w-[360px] overflow-y-auto max-w-[calc(100vw-1rem)] translate-y-0 gap-3.5 border-0 bg-transparent px-2 pb-3 pt-0 shadow-none sm:rounded-none"
           showCloseButton={false}
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
-          <div className="ios-card glass max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[28px] p-5">
+          <div className="ios-card glass rounded-[28px] p-4">
             <DialogTitle className="sr-only">Esporta nel calendario</DialogTitle>
-            <div className="-mr-2 -mt-2 flex justify-end">
+            <div className="flex items-center gap-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="text-[17px] font-semibold leading-snug">
+                  File .ics di {month ? dateCapitalized(month, "MMMM yyyy").toLocaleLowerCase("it") : ""}
+                </p>
+                <p className="mt-0.5 text-[13px] leading-snug text-foreground/70">Turni, ferie, ROL e festivi, da inviare per mail</p>
+              </div>
+              <button
+                type="button"
+                onClick={confirmCalendar}
+                className="flex min-h-[44px] shrink-0 items-center justify-center rounded-[14px] px-4 text-[15px] font-semibold"
+                style={{ backgroundColor: accent, color: contrastTextColor(accent) }}
+              >
+                Crea file
+              </button>
               <button
                 type="button"
                 onClick={() => setCalendarAsk(false)}
                 aria-label="Chiudi"
-                className="flex size-11 items-center justify-center rounded-full text-foreground"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full text-foreground"
                 style={{ backgroundColor: "var(--glass-chip)" }}
               >
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -2857,23 +2883,11 @@ function Index() {
                 </svg>
               </button>
             </div>
-            <p className="mt-2 text-lg font-semibold leading-snug">
-              Crea file .ics del mese di {month ? dateCapitalized(month, "MMMM yyyy") : ""}
-            </p>
-            <p className="mt-2 text-[15px] leading-snug text-foreground/80">
-              Turni, ferie, ROL e festivi. Invialo per mail e apri l’allegato per aggiungerli al calendario.
-            </p>
-            <button
-              type="button"
-              onClick={confirmCalendar}
-              className="mt-4 flex min-h-[46px] w-full items-center justify-center rounded-[14px] text-[15px] font-semibold"
-              style={{ backgroundColor: accent, color: contrastTextColor(accent) }}
-            >
-              Crea file
-            </button>
+          </div>
 
-            <div className="mt-5 border-t border-border/60 pt-4">
-              <p className="text-lg font-semibold leading-snug">Importa direttamente nel calendario Orari</p>
+          <div className="ios-card glass rounded-[28px] p-4">
+            <div>
+              <p className="text-[17px] font-semibold leading-snug">Calendario Orari</p>
               {!selected && <p className="mt-2 text-[15px] leading-snug text-foreground/80">Seleziona un nome per vedere il suo calendario.</p>}
               {selected && calMine.length === 0 && (
                 <p className="mt-2 text-[15px] leading-snug text-foreground/80">Si aggiorna automaticamente. Turni salvati online.</p>
@@ -2885,7 +2899,7 @@ function Index() {
                     <p className="text-[15px] font-semibold leading-snug">{c.person ?? "Calendario"}</p>
                     <p className="mt-1 text-sm leading-snug text-muted-foreground">
                       {st === "sending" && "Invio in corso…"}
-                      {st === "ok" && `Aggiornato alle ${calSyncedAts[c.token] ?? ""}. Il telefono lo rilegge da solo.`}
+                      {st === "ok" && `Calendario aggiornato alle ${calSyncedAts[c.token] ?? ""}`}
                       {st === "error" && "Invio non riuscito: riprovo appena torna la rete."}
                       {st === "code" && "Codice personale sbagliato. Disattiva e riprova."}
                       {st === "name" && `Questo codice non è abilitato per ${c.person ?? "questo nome"}, o il calendario è di un'altra persona.`}
@@ -2896,43 +2910,50 @@ function Index() {
                     </p>
                     <button
                       type="button"
-                      onClick={() => askCalGuard(c.token, "add")}
-                      className="mt-2.5 flex min-h-[46px] w-full items-center justify-center rounded-[14px] text-[15px] font-semibold"
-                      style={{ backgroundColor: accent, color: contrastTextColor(accent) }}
+                      aria-expanded={actOpen === c.token}
+                      onClick={() => setActOpen(actOpen === c.token ? null : c.token)}
+                      className="mt-2.5 flex min-h-[44px] w-full items-center justify-between rounded-[12px] bg-background/60 px-3 text-[14px] font-semibold text-foreground"
                     >
-                      Aggiungi al Calendario
+                      Azioni
+                      <ChevronDown className={cn("size-4 shrink-0 transition-transform duration-200", actOpen === c.token && "rotate-180")} />
                     </button>
-                    <div className="mt-2 flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => askCalGuard(c.token, "copy")}
-                        className="flex min-h-[44px] flex-1 items-center justify-center rounded-[12px] bg-background/60 text-[14px] font-semibold text-foreground"
-                      >
-                        {calCopied === c.token ? "Copiato" : "Copia indirizzo"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => askCalGuard(c.token, "renew")}
-                        className="flex min-h-[44px] flex-1 items-center justify-center rounded-[12px] bg-background/60 text-[14px] font-semibold text-foreground"
-                      >
-                        Nuovo indirizzo
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (chgToken === c.token) chgReset();
-                        else {
-                          chgReset();
-                          setChgDone("");
-                          setChgToken(c.token);
-                        }
-                      }}
-                      aria-expanded={chgToken === c.token}
-                      className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-[12px] bg-background/60 text-[14px] font-semibold text-foreground"
-                    >
-                      Cambia codice
-                    </button>
+                    {actOpen === c.token && (
+                      <div className="mt-1.5 overflow-hidden rounded-[12px] bg-background/60">
+                        <button
+                          type="button"
+                          disabled={c.added}
+                          onClick={() => askCalGuard(c.token, "add")}
+                          className="flex min-h-[44px] w-full items-center justify-between px-3 text-left text-[14px] font-semibold text-foreground disabled:opacity-40"
+                        >
+                          Aggiungi al Calendario
+                          {c.added && <span className="text-[12px] font-normal">già aggiunto</span>}
+                        </button>
+                        <button type="button" onClick={() => askCalGuard(c.token, "copy")} className="border-t border-border/60 flex min-h-[44px] w-full items-center px-3 text-left text-[14px] font-semibold text-foreground">
+                          {calCopied === c.token ? "Copiato" : "Copia indirizzo"}
+                        </button>
+                        <button type="button" onClick={() => askCalGuard(c.token, "renew")} className="border-t border-border/60 flex min-h-[44px] w-full items-center px-3 text-left text-[14px] font-semibold text-foreground">
+                          Nuovo indirizzo
+                        </button>
+                        <button
+                          type="button"
+                          aria-expanded={chgToken === c.token}
+                          onClick={() => {
+                            if (chgToken === c.token) chgReset();
+                            else {
+                              chgReset();
+                              setChgDone("");
+                              setChgToken(c.token);
+                            }
+                          }}
+                          className="border-t border-border/60 flex min-h-[44px] w-full items-center px-3 text-left text-[14px] font-semibold text-foreground"
+                        >
+                          Cambia codice
+                        </button>
+                        <button type="button" onClick={() => askCalGuard(c.token, "disable")} className="border-t border-border/60 flex min-h-[44px] w-full items-center px-3 text-left text-[14px] font-semibold text-foreground">
+                          Disattiva e cancella online
+                        </button>
+                      </div>
+                    )}
                     {chgDone === c.token && chgToken !== c.token && (
                       <p className="mt-1.5 text-[13px] leading-snug text-muted-foreground">Codice cambiato. Il calendario resta lo stesso.</p>
                     )}
@@ -2984,13 +3005,6 @@ function Index() {
                         </div>
                       </div>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => askCalGuard(c.token, "disable")}
-                      className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-[12px] bg-background/60 text-[14px] font-semibold text-foreground"
-                    >
-                      Disattiva e cancella online
-                    </button>
                     {calGuard?.token === c.token && (
                       <div className="mt-3 rounded-[12px] bg-background/60 p-3">
                         <p className="text-[14px] font-semibold leading-snug">

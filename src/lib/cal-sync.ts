@@ -5,8 +5,9 @@ const CAL_KEY = "turni.cal";
 const CALS_KEY = "turni.cals";
 
 /** token = codice nell'indirizzo pubblico (lettura); code = codice personale per scrivere, resta solo nell'app;
- *  person = nominativo a cui è legato il calendario (l'invio parte solo quando in app è selezionato lui). */
-export type CalKeys = { token: string; code: string; person?: string };
+ *  person = nominativo a cui è legato il calendario (l'invio parte solo quando in app è selezionato lui);
+ *  added = l'iscrizione sul telefono è già stata avviata da qui ("Aggiungi al Calendario" non serve più). */
+export type CalKeys = { token: string; code: string; person?: string; added?: boolean };
 
 function random(bytes: number): string {
   const b = crypto.getRandomValues(new Uint8Array(bytes));
@@ -24,7 +25,7 @@ export function loadCals(): CalKeys[] {
   try {
     const parse = (v: Partial<CalKeys> | null | undefined): CalKeys | null =>
       v && typeof v.token === "string" && typeof v.code === "string"
-        ? { token: v.token, code: v.code, person: typeof v.person === "string" ? v.person : undefined }
+        ? { token: v.token, code: v.code, person: typeof v.person === "string" ? v.person : undefined, added: v.added === true ? true : undefined }
         : null;
     const raw = localStorage.getItem(CALS_KEY);
     if (raw) {

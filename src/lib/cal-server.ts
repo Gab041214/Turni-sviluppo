@@ -6,7 +6,7 @@
 
 type Kv = {
   get: (key: string) => Promise<string | null>;
-  put: (key: string, value: string) => Promise<void>;
+  put: (key: string, value: string, opts?: { expirationTtl?: number }) => Promise<void>;
   delete: (key: string) => Promise<void>;
 };
 
@@ -59,6 +59,22 @@ async function checkCode(code: string, stored: string): Promise<boolean> {
   return !!salt && !!h && (await derive(code, salt)) === h;
 }
 
+// Tentativi sbagliati per nome: dopo MAX_FAILS errori il nome resta bloccato per LOCK_MS (vale per scrittura e cambio codice).
+const MAX_FAILS = 5;
+const LOCK_MS = 10 * 60_000;
+async function readFails(kv: Kv, person: string): Promise<{ n: number; until: number }> {
+  const raw = await kv.get(`fail:${person}`);
+  if (!raw) return { n: 0, until: 0 };
+  const [n, until] = raw.split(":").map(Number);
+  const f = { n: Number.isFinite(n) ? n! : 0, until: Number.isFinite(until) ? until! : 0 };
+  return f.until > 0 && f.until <= Date.now() ? { n: 0, until: 0 } : f;
+}
+async function addFail(kv: Kv, person: string, prev: { n: number }): Promise<void> {
+  const n = prev.n + 1;
+  const until = n >= MAX_FAILS ? Date.now() + LOCK_MS : 0;
+  await kv.put(`fail:${person}`, `${n}:${until}`, { expirationTtl: 3600 });
+}
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 
@@ -91,6 +107,7 @@ async function handleAdmin(request: Request, env: unknown): Promise<Response> {
     const c = (body.code ?? "").trim();
     if (!name || name.length > 60 || c.length < 8 || c.length > 100) return text("Nome o codice non validi", 400);
     await kv.put(`code:${norm(name)}`, await hashCode(c));
+    await kv.delete(`fail:${norm(name)}`);
     if (!names.some((n) => norm(n) === norm(name))) names.push(name);
     await kv.put("codes:index", JSON.stringify(names));
   } else if (body.action === "remove") {
@@ -104,10 +121,51 @@ async function handleAdmin(request: Request, env: unknown): Promise<Response> {
   return json({ names });
 }
 
+/** Cambio del proprio codice da parte del collega: serve il codice attuale (quello del principale si cambia solo su Cloudflare). */
+async function handleChangeCode(request: Request, env: unknown): Promise<Response> {
+  if (request.method !== "POST") return text("Metodo non consentito", 405);
+  const kv = await findBinding<Kv>(request, env, "CALENDARIO");
+  if (!kv) return text("Archivio del calendario non configurato", 503);
+  const master = (await findBinding<string>(request, env, "CALENDARIO_CODICE"))?.trim();
+  const hasMaster = !!master && master.length >= 8;
+  const code = (request.headers.get("x-access-code") ?? "").trim();
+  let person = "";
+  try {
+    person = norm(decodeURIComponent(request.headers.get("x-person") ?? ""));
+  } catch {
+    // intestazione non valida: nome vuoto
+  }
+  let body: { newCode?: string };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return text("Richiesta non valida", 400);
+  }
+  if (!code || !person) return text("Codice non valido", 403);
+  if (hasMaster && (await sha256(code)) === (await sha256(master!))) return text("Codice principale", 409);
+  const stored = await kv.get(`code:${person}`);
+  if (!stored) {
+    const active = hasMaster || (await kv.get("codes:index")) !== null;
+    return active ? text("Codice non valido", 403) : text("Funzione non attiva", 503);
+  }
+  const fails = await readFails(kv, person);
+  if (fails.until > Date.now()) return text("Troppi tentativi", 429);
+  if (!(await checkCode(code, stored))) {
+    await addFail(kv, person, fails);
+    return text("Codice non valido", 403);
+  }
+  if (fails.n > 0) await kv.delete(`fail:${person}`);
+  const next = (body.newCode ?? "").trim();
+  if (next.length < 8 || next.length > 100 || next === code) return text("Nuovo codice non valido", 400);
+  await kv.put(`code:${person}`, await hashCode(next));
+  return text("Codice cambiato", 200);
+}
+
 /** Gestisce /cal/<codice>.ics e /api/cal/<codice>; restituisce null se la richiesta non riguarda il calendario. */
 export async function handleCalendarRequest(request: Request, env: unknown): Promise<Response | null> {
   const url = new URL(request.url);
   if (url.pathname === "/api/cal-admin") return handleAdmin(request, env);
+  if (url.pathname === "/api/cal-code") return handleChangeCode(request, env);
   const feed = url.pathname.match(/^\/cal\/([^/]+)\.ics$/);
   const api = url.pathname.match(/^\/api\/cal\/([^/]+)$/);
   if (!feed && !api) return null;
@@ -146,7 +204,11 @@ export async function handleCalendarRequest(request: Request, env: unknown): Pro
     if (code && person) {
       // Codici creati dall'app (Gestisci colleghi): nell'archivio c'è solo l'impronta cifrata.
       const stored = await kv.get(`code:${person}`);
+      const fails = await readFails(kv, person);
+      if (fails.until > Date.now()) return text("Troppi tentativi", 429);
       ok = !!stored && (await checkCode(code, stored));
+      if (ok && fails.n > 0) await kv.delete(`fail:${person}`);
+      else if (!ok && stored) await addFail(kv, person, fails);
     }
     if (!ok) return text("Codice non valido", 403);
   }

@@ -113,3 +113,25 @@ export async function adminCodes(
     return { ok: false, reason: "error" };
   }
 }
+
+export type ChangeCodeResult = "ok" | "wrong" | "master" | "locked" | "short" | "off" | "error";
+
+/** Il collega cambia il proprio codice: keys.code è il codice attuale, newCode quello scelto (8-100 caratteri). L'indirizzo del calendario non cambia. */
+export async function changeCode(keys: CalKeys, newCode: string): Promise<ChangeCodeResult> {
+  try {
+    const res = await fetch("/api/cal-code", {
+      method: "POST",
+      headers: { ...authHeaders(keys), "content-type": "application/json" },
+      body: JSON.stringify({ newCode }),
+    });
+    if (res.ok) return "ok";
+    if (res.status === 403) return "wrong";
+    if (res.status === 409) return "master";
+    if (res.status === 429) return "locked";
+    if (res.status === 400) return "short";
+    if (res.status === 503) return "off";
+    return "error";
+  } catch {
+    return "error";
+  }
+}

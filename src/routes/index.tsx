@@ -32,7 +32,7 @@ import { useThemePref, type ThemePref } from "@/lib/theme";
 import { DayEditPanels } from "@/components/shift-editor";
 import { buildBackup, countOverrides, mergeOverrides, parseBackup, saveJson } from "@/lib/backup";
 import { buildMonthIcs, countIcsEvents, saveIcs, type IcsDay } from "@/lib/month-ics";
-import { adminCodes, calUrls, deleteCalendar, loadCals, newCalKeys, pushCalendar, saveCals, type CalKeys } from "@/lib/cal-sync";
+import { adminCodes, calUrls, changeCode, deleteCalendar, loadCals, newCalKeys, pushCalendar, saveCals, type CalKeys } from "@/lib/cal-sync";
 import { buildMonthPdf, buildMonthReport, savePdf, type MonthRow } from "@/lib/month-report";
 import { fileAnchor, loadFiles, saveFiles, trimFiles, type FileStore } from "@/lib/files";
 import {
@@ -1432,6 +1432,62 @@ function Index() {
       setTimeout(() => setCalCopied(""), 2000);
     } catch {
       // appunti non disponibili
+    }
+  };
+  // Cambio del proprio codice personale (codice attuale + nuovo codice scelto da chi lo usa).
+  const [chgToken, setChgToken] = useState<string | null>(null);
+  const [chgOld, setChgOld] = useState("");
+  const [chgNew, setChgNew] = useState("");
+  const [chgNew2, setChgNew2] = useState("");
+  const [chgError, setChgError] = useState("");
+  const [chgBusy, setChgBusy] = useState(false);
+  const [chgDone, setChgDone] = useState("");
+  const chgReset = () => {
+    setChgToken(null);
+    setChgOld("");
+    setChgNew("");
+    setChgNew2("");
+    setChgError("");
+  };
+  useEffect(() => {
+    if (calendarAsk) return;
+    chgReset();
+    setChgDone("");
+  }, [calendarAsk]);
+  const chgSubmit = async (c: CalKeys) => {
+    const old = chgOld.trim();
+    const next = chgNew.trim();
+    if (!old) return setChgError("Inserisci il codice attuale.");
+    if (next.length < 8) return setChgError("Il nuovo codice deve avere almeno 8 caratteri.");
+    if (next.length > 100) return setChgError("Il nuovo codice è troppo lungo (massimo 100 caratteri).");
+    if (next !== chgNew2.trim()) return setChgError("I due codici nuovi non coincidono.");
+    if (next === old) return setChgError("Il nuovo codice deve essere diverso da quello attuale.");
+    setChgBusy(true);
+    setChgError("");
+    const r = await changeCode({ ...c, code: old }, next);
+    setChgBusy(false);
+    if (r === "ok") {
+      const same = (x: CalKeys) => x.token === c.token || (!!c.person && x.person === c.person && x.code.trim() === c.code.trim());
+      const list = cals.map((x) => (same(x) ? { ...x, code: next } : x));
+      saveCals(list);
+      setCals(list);
+      if (calStatuses[c.token] === "code") setCalStatus(c.token, "idle");
+      chgReset();
+      setChgDone(c.token);
+    } else {
+      setChgError(
+        r === "wrong"
+          ? "Codice attuale sbagliato."
+          : r === "master"
+            ? "Questo è il codice principale: si cambia su Cloudflare (segreto CALENDARIO_CODICE), non dall’app."
+            : r === "locked"
+              ? "Troppi tentativi sbagliati. Riprova tra 10 minuti."
+              : r === "short"
+                ? "Il nuovo codice non è valido (da 8 a 100 caratteri, diverso dall’attuale)."
+                : r === "off"
+                  ? "Funzione non attiva su questo server."
+                  : "Non riesco a collegarmi. Riprova.",
+      );
     }
   };
   // Gestione dei codici dei colleghi (solo con il codice principale, che resta qui in memoria finché la finestra è aperta).
@@ -2862,6 +2918,72 @@ function Index() {
                         Nuovo indirizzo
                       </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (chgToken === c.token) chgReset();
+                        else {
+                          chgReset();
+                          setChgDone("");
+                          setChgToken(c.token);
+                        }
+                      }}
+                      aria-expanded={chgToken === c.token}
+                      className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-[12px] bg-background/60 text-[14px] font-semibold text-foreground"
+                    >
+                      Cambia codice
+                    </button>
+                    {chgDone === c.token && chgToken !== c.token && (
+                      <p className="mt-1.5 text-[13px] leading-snug text-muted-foreground">Codice cambiato. Il calendario resta lo stesso.</p>
+                    )}
+                    {chgToken === c.token && (
+                      <div className="mt-2 rounded-[12px] bg-background/60 p-3">
+                        <p className="text-[14px] font-semibold leading-snug">Scegli il tuo codice personale</p>
+                        <p className="mt-1 text-[13px] leading-snug text-muted-foreground">Da 8 caratteri. Il calendario e l’indirizzo non cambiano.</p>
+                        {(
+                          [
+                            ["Codice attuale", chgOld, setChgOld],
+                            ["Nuovo codice", chgNew, setChgNew],
+                            ["Ripeti il nuovo codice", chgNew2, setChgNew2],
+                          ] as const
+                        ).map(([label, value, set]) => (
+                          <input
+                            key={label}
+                            type="password"
+                            autoComplete="off"
+                            value={value}
+                            onChange={(ev) => {
+                              set(ev.target.value);
+                              setChgError("");
+                            }}
+                            placeholder={label}
+                            aria-label={label}
+                            className="mt-2 min-h-[44px] w-full rounded-[12px] px-3 text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                            style={{ backgroundColor: "var(--glass-chip)" }}
+                          />
+                        ))}
+                        {chgError && <p className="mt-1.5 text-[13px] text-destructive">{chgError}</p>}
+                        <div className="mt-2 flex gap-2">
+                          <button
+                            type="button"
+                            onClick={chgReset}
+                            className="flex min-h-[44px] flex-1 items-center justify-center rounded-[12px] text-[14px] font-semibold text-foreground"
+                            style={{ backgroundColor: "var(--glass-chip)" }}
+                          >
+                            Annulla
+                          </button>
+                          <button
+                            type="button"
+                            disabled={chgBusy || !chgOld.trim() || !chgNew.trim() || !chgNew2.trim()}
+                            onClick={() => void chgSubmit(c)}
+                            className="flex min-h-[44px] flex-1 items-center justify-center rounded-[12px] text-[14px] font-semibold disabled:opacity-40"
+                            style={{ backgroundColor: accent, color: contrastTextColor(accent) }}
+                          >
+                            Salva
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={() => askCalGuard(c.token, "disable")}

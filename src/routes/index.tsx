@@ -1407,6 +1407,19 @@ function Index() {
     }
   };
   // Cambio del proprio codice personale (codice attuale + nuovo codice scelto da chi lo usa).
+  // Codice salvato non più valido (cambiato o cancellato sul server): si può sostituire senza cambiare indirizzo.
+  const [fixDraft, setFixDraft] = useState("");
+  const fixCalCode = (token: string) => {
+    const code = fixDraft.trim();
+    if (code.length < 8) return;
+    const list = cals.map((x) => (x.token === token ? { ...x, code } : x));
+    saveCals(list);
+    setCals(list);
+    setFixDraft("");
+    delete calSentRef.current[token];
+    setCalStatus(token, "idle");
+    setCalTick((n) => n + 1);
+  };
   const [actOpen, setActOpen] = useState<string | null>(null);
   const [chgToken, setChgToken] = useState<string | null>(null);
   const [chgOld, setChgOld] = useState("");
@@ -1427,6 +1440,7 @@ function Index() {
     chgReset();
     setChgDone("");
     setActOpen(null);
+    setFixDraft("");
   }, [calendarAsk]);
   const chgSubmit = async (c: CalKeys) => {
     const old = chgOld.trim();
@@ -2870,13 +2884,36 @@ function Index() {
                       {st === "sending" && "Invio in corso…"}
                       {st === "ok" && `Calendario aggiornato alle ${calSyncedAts[c.token] ?? ""}`}
                       {st === "error" && "Invio non riuscito: riprovo appena torna la rete."}
-                      {st === "code" && "Codice personale sbagliato. Disattiva e riprova."}
+                      {st === "code" && "Il codice salvato non è più valido. Inserisci quello aggiornato (o il codice principale)."}
                       {st === "name" && `Questo codice non è abilitato per ${c.person ?? "questo nome"}, o il calendario è di un'altra persona.`}
                       {st === "off" && "Manca il segreto CALENDARIO_CODICE (codice di almeno 8 caratteri) in questa versione."}
                       {st === "nokv" && "Manca il collegamento all’archivio KV (CALENDARIO) in questa versione."}
                       {st === "paused" && `In pausa: ${c.person} non è più tra i nomi dell’app.`}
                       {st === "idle" && "Attivo."}
                     </p>
+                    {(st === "code" || st === "name") && (
+                      <div className="mt-2.5">
+                        <input
+                          type="password"
+                          autoComplete="off"
+                          value={fixDraft}
+                          onChange={(ev) => setFixDraft(ev.target.value)}
+                          placeholder="Codice aggiornato"
+                          aria-label="Codice aggiornato"
+                          className="min-h-[44px] w-full rounded-[12px] px-3 text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                          style={{ backgroundColor: "var(--glass-chip)" }}
+                        />
+                        <button
+                          type="button"
+                          disabled={fixDraft.trim().length < 8}
+                          onClick={() => fixCalCode(c.token)}
+                          className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-[12px] text-[14px] font-semibold disabled:opacity-40"
+                          style={{ backgroundColor: accent, color: contrastTextColor(accent) }}
+                        >
+                          Salva codice
+                        </button>
+                      </div>
+                    )}
                     <button
                       type="button"
                       aria-expanded={actOpen === c.token}

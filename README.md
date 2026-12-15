@@ -15,7 +15,7 @@ Questa è la versione di sviluppo (Turni-sviluppo), dove si provano le novità.
 - Orari di esercizio per giorno della settimana, dedotti dai file e correggibili
 - Report mensile in PDF
 - Tema chiaro e scuro, colore d'accento a scelta
-- Calendario in abbonamento "Turni lavoro" (facoltativo, solo in questo ramo di sviluppo): a ogni modifica l'app invia il file .ics a un archivio KV di Cloudflare (binding `CALENDARIO`), che lo pubblica su un indirizzo segreto da aggiungere al Calendario del telefono. Si attiva e si aggiorna solo con un codice personale: `CALENDARIO_CODICE` è il codice principale (vale per qualsiasi nome), `CODICI_COLLEGHI` (`Nome=codice;Nome2=codice2`) contiene un codice per ogni persona, valido solo per il proprio calendario. Codici e logica in `src/lib/cal-sync.ts` e `src/lib/cal-server.ts`
+- Calendario in abbonamento "Turni lavoro" (facoltativo, solo in questo ramo di sviluppo): a ogni modifica l'app invia il file .ics a un archivio KV di Cloudflare (binding `CALENDARIO`), che lo pubblica su un indirizzo segreto da aggiungere al Calendario del telefono. Si attiva e si aggiorna solo con un codice personale: `CALENDARIO_CODICE` è il codice principale (vale per qualsiasi nome); i codici dei colleghi si creano dall'app ("Gestisci colleghi", con il codice principale), valgono solo per il proprio nome e nell'archivio KV resta solo la loro impronta cifrata. Codici e logica in `src/lib/cal-sync.ts` e `src/lib/cal-server.ts`
 - Per il resto nessun server dati: tutto resta nel dispositivo (localStorage)
 
 ## Il file Excel

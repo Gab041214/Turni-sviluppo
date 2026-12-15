@@ -15,19 +15,6 @@ const MAX_BYTES = 600_000;
 
 const norm = (s: string) => s.trim().toLocaleLowerCase("it");
 
-/** CODICI_COLLEGHI: "Nome=codice;Nome2=codice2" (anche una voce per riga); i codici corti vengono ignorati. */
-function parseCodes(raw: string | null): Map<string, string> {
-  const m = new Map<string, string>();
-  for (const part of (raw ?? "").split(/[;\n]/)) {
-    const i = part.indexOf("=");
-    if (i < 1) continue;
-    const name = norm(part.slice(0, i));
-    const c = part.slice(i + 1).trim();
-    if (name && c.length >= 8) m.set(name, c);
-  }
-  return m;
-}
-
 async function sha256(text: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -54,9 +41,73 @@ async function findBinding<T>(request: Request, env: unknown, name: string): Pro
 const text = (body: string, status: number) =>
   new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 
+const toHex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+/** Impronta cifrata di un codice (PBKDF2 con sale casuale): nell'archivio non resta mai il codice in chiaro. */
+async function derive(code: string, saltHex: string): Promise<string> {
+  const salt = Uint8Array.from((saltHex.match(/../g) ?? []).map((h) => parseInt(h, 16)));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 100_000 }, key, 256);
+  return toHex(bits);
+}
+async function hashCode(code: string): Promise<string> {
+  const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+  return `${salt}:${await derive(code, salt)}`;
+}
+async function checkCode(code: string, stored: string): Promise<boolean> {
+  const [salt, h] = stored.split(":");
+  return !!salt && !!h && (await derive(code, salt)) === h;
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+
+/** Gestione dei codici dei colleghi, riservata al codice principale: elenco, creazione/azzeramento e rimozione. */
+async function handleAdmin(request: Request, env: unknown): Promise<Response> {
+  if (request.method !== "POST") return text("Metodo non consentito", 405);
+  const kv = await findBinding<Kv>(request, env, "CALENDARIO");
+  if (!kv) return text("Archivio del calendario non configurato", 503);
+  const master = (await findBinding<string>(request, env, "CALENDARIO_CODICE"))?.trim();
+  if (!master || master.length < 8) return text("Funzione non attiva", 503);
+  const code = (request.headers.get("x-access-code") ?? "").trim();
+  if (!code || (await sha256(code)) !== (await sha256(master))) return text("Codice non valido", 403);
+
+  let body: { action?: string; name?: string; code?: string };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return text("Richiesta non valida", 400);
+  }
+  let names: string[] = [];
+  try {
+    const raw = await kv.get("codes:index");
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    if (Array.isArray(parsed)) names = parsed.filter((x): x is string => typeof x === "string");
+  } catch {
+    names = [];
+  }
+  const name = (body.name ?? "").trim();
+  if (body.action === "set") {
+    const c = (body.code ?? "").trim();
+    if (!name || name.length > 60 || c.length < 8 || c.length > 100) return text("Nome o codice non validi", 400);
+    await kv.put(`code:${norm(name)}`, await hashCode(c));
+    if (!names.some((n) => norm(n) === norm(name))) names.push(name);
+    await kv.put("codes:index", JSON.stringify(names));
+  } else if (body.action === "remove") {
+    if (!name) return text("Nome non valido", 400);
+    await kv.delete(`code:${norm(name)}`);
+    names = names.filter((n) => norm(n) !== norm(name));
+    await kv.put("codes:index", JSON.stringify(names));
+  } else if (body.action !== "list") {
+    return text("Azione non valida", 400);
+  }
+  return json({ names });
+}
+
 /** Gestisce /cal/<codice>.ics e /api/cal/<codice>; restituisce null se la richiesta non riguarda il calendario. */
 export async function handleCalendarRequest(request: Request, env: unknown): Promise<Response | null> {
   const url = new URL(request.url);
+  if (url.pathname === "/api/cal-admin") return handleAdmin(request, env);
   const feed = url.pathname.match(/^\/cal\/([^/]+)\.ics$/);
   const api = url.pathname.match(/^\/api\/cal\/([^/]+)$/);
   if (!feed && !api) return null;
@@ -77,11 +128,10 @@ export async function handleCalendarRequest(request: Request, env: unknown): Pro
 
   if (request.method !== "PUT" && request.method !== "DELETE") return text("Metodo non consentito", 405);
   // Codici: CALENDARIO_CODICE = codice principale (può scrivere per qualsiasi nome);
-  // CODICI_COLLEGHI = "Nome=codice;Nome2=codice2": ogni codice vale solo per il proprio nome.
+  // i codici dei colleghi si creano dall'app ("Gestisci colleghi") e valgono solo per il proprio nome.
   const master = (await findBinding<string>(request, env, "CALENDARIO_CODICE"))?.trim();
-  const list = parseCodes(await findBinding<string>(request, env, "CODICI_COLLEGHI"));
   const hasMaster = !!master && master.length >= 8;
-  if (!hasMaster && list.size === 0) return text("Funzione non attiva", 503);
+  if (!hasMaster && (await kv.get("codes:index")) === null) return text("Funzione non attiva", 503);
   const code = (request.headers.get("x-access-code") ?? "").trim();
   let person = "";
   try {
@@ -92,12 +142,13 @@ export async function handleCalendarRequest(request: Request, env: unknown): Pro
   const hash = code ? await sha256(code) : "";
   const isAdmin = hasMaster && !!code && hash === (await sha256(master!));
   if (!isAdmin) {
-    const mine = person ? list.get(person) : undefined;
-    if (!code || !mine || hash !== (await sha256(mine))) {
-      let valid = false;
-      if (code) for (const c of list.values()) if ((await sha256(c)) === hash) valid = true;
-      return text(valid ? "Codice non valido per questo nome" : "Codice non valido", 403);
+    let ok = false;
+    if (code && person) {
+      // Codici creati dall'app (Gestisci colleghi): nell'archivio c'è solo l'impronta cifrata.
+      const stored = await kv.get(`code:${person}`);
+      ok = !!stored && (await checkCode(code, stored));
     }
+    if (!ok) return text("Codice non valido", 403);
   }
   // Ogni calendario appartiene a un nome (registrato al primo invio): gli altri non possono toccarlo.
   const ownerKey = `own:${token}`;

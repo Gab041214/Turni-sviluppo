@@ -90,3 +90,26 @@ export async function deleteCalendar(keys: CalKeys): Promise<boolean> {
     return false;
   }
 }
+
+export type AdminResult = { ok: true; names: string[] } | { ok: false; reason: "code" | "off" | "error" };
+
+/** Gestione dei codici dei colleghi sul server (solo con il codice principale): elenco, creazione/azzeramento, rimozione. */
+export async function adminCodes(
+  master: string,
+  body: { action: "list" } | { action: "set"; name: string; code: string } | { action: "remove"; name: string },
+): Promise<AdminResult> {
+  try {
+    const res = await fetch("/api/cal-admin", {
+      method: "POST",
+      headers: { "x-access-code": master, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res.status === 403) return { ok: false, reason: "code" };
+    if (res.status === 503) return { ok: false, reason: "off" };
+    if (!res.ok) return { ok: false, reason: "error" };
+    const data = (await res.json()) as { names?: unknown };
+    return { ok: true, names: Array.isArray(data.names) ? data.names.filter((x): x is string => typeof x === "string") : [] };
+  } catch {
+    return { ok: false, reason: "error" };
+  }
+}

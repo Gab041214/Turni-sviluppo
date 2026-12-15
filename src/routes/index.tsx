@@ -32,7 +32,7 @@ import { useThemePref, type ThemePref } from "@/lib/theme";
 import { DayEditPanels } from "@/components/shift-editor";
 import { buildBackup, countOverrides, mergeOverrides, parseBackup, saveJson } from "@/lib/backup";
 import { buildMonthIcs, countIcsEvents, saveIcs, type IcsDay } from "@/lib/month-ics";
-import { calUrls, deleteCalendar, loadCals, newCalKeys, pushCalendar, saveCals, type CalKeys } from "@/lib/cal-sync";
+import { adminCodes, calUrls, deleteCalendar, loadCals, newCalKeys, pushCalendar, saveCals, type CalKeys } from "@/lib/cal-sync";
 import { buildMonthPdf, buildMonthReport, savePdf, type MonthRow } from "@/lib/month-report";
 import { fileAnchor, loadFiles, saveFiles, trimFiles, type FileStore } from "@/lib/files";
 import {
@@ -1434,6 +1434,88 @@ function Index() {
       // appunti non disponibili
     }
   };
+  // Gestione dei codici dei colleghi (solo con il codice principale, che resta qui in memoria finché la finestra è aperta).
+  const [mgrOpen, setMgrOpen] = useState(false);
+  const [mgrCode, setMgrCode] = useState("");
+  const [mgrMaster, setMgrMaster] = useState("");
+  const [mgrNames, setMgrNames] = useState<string[]>([]);
+  const [mgrError, setMgrError] = useState("");
+  const [mgrBusy, setMgrBusy] = useState(false);
+  const [mgrPick, setMgrPick] = useState("");
+  const [mgrDraft, setMgrDraft] = useState("");
+  const [mgrShown, setMgrShown] = useState<{ name: string; code: string } | null>(null);
+  const [mgrCopied, setMgrCopied] = useState(false);
+  useEffect(() => {
+    if (calendarAsk) return;
+    setMgrOpen(false);
+    setMgrCode("");
+    setMgrMaster("");
+    setMgrError("");
+    setMgrPick("");
+    setMgrDraft("");
+    setMgrShown(null);
+  }, [calendarAsk]);
+  const mgrFail = (reason: "code" | "off" | "error") =>
+    setMgrError(
+      reason === "code"
+        ? "Codice principale sbagliato."
+        : reason === "off"
+          ? "Manca il segreto CALENDARIO_CODICE in questa versione."
+          : "Non riesco a collegarmi. Riprova.",
+    );
+  const mgrEnter = async () => {
+    setMgrBusy(true);
+    setMgrError("");
+    const r = await adminCodes(mgrCode.trim(), { action: "list" });
+    setMgrBusy(false);
+    if (r.ok) {
+      setMgrMaster(mgrCode.trim());
+      setMgrNames(r.names);
+      setMgrCode("");
+    } else mgrFail(r.reason);
+  };
+  const randomCode = () => {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    const b = crypto.getRandomValues(new Uint8Array(10));
+    return Array.from(b, (x) => chars[x % chars.length]).join("");
+  };
+  const mgrSet = async (name: string, custom: string) => {
+    const typed = custom.trim();
+    if (typed && typed.length < 8) {
+      setMgrError("Il codice deve avere almeno 8 caratteri.");
+      return;
+    }
+    const code = typed || randomCode();
+    setMgrBusy(true);
+    setMgrError("");
+    const r = await adminCodes(mgrMaster, { action: "set", name, code });
+    setMgrBusy(false);
+    if (r.ok) {
+      setMgrNames(r.names);
+      setMgrShown({ name, code });
+      setMgrCopied(false);
+      setMgrPick("");
+      setMgrDraft("");
+    } else mgrFail(r.reason);
+  };
+  const mgrRemove = async (name: string) => {
+    setMgrBusy(true);
+    setMgrError("");
+    const r = await adminCodes(mgrMaster, { action: "remove", name });
+    setMgrBusy(false);
+    if (r.ok) {
+      setMgrNames(r.names);
+      setMgrShown(null);
+    } else mgrFail(r.reason);
+  };
+  const mgrCopy = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setMgrCopied(true);
+    } catch {
+      // appunti non disponibili
+    }
+  };
   // Nella finestra si vede solo il calendario del nome selezionato; gli altri continuano ad aggiornarsi in background.
   const calMine = cals.filter((c) => c.person === selected);
   // Esporta il mese mostrato nel calendario del telefono (file .ics): un evento per ogni turno, ferie o ROL.
@@ -2751,7 +2833,7 @@ function Index() {
                       {st === "error" && "Invio non riuscito: riprovo appena torna la rete."}
                       {st === "code" && "Codice personale sbagliato. Disattiva e riprova."}
                       {st === "name" && `Questo codice non è abilitato per ${c.person ?? "questo nome"}, o il calendario è di un'altra persona.`}
-                      {st === "off" && "Manca il segreto CALENDARIO_CODICE o CODICI_COLLEGHI (codici di almeno 8 caratteri) in questa versione."}
+                      {st === "off" && "Manca il segreto CALENDARIO_CODICE (codice di almeno 8 caratteri) in questa versione."}
                       {st === "nokv" && "Manca il collegamento all’archivio KV (CALENDARIO) in questa versione."}
                       {st === "paused" && `In pausa: ${c.person} non è più tra i nomi dell’app.`}
                       {st === "idle" && "Attivo."}
@@ -2864,6 +2946,141 @@ function Index() {
                   </button>
                 </div>
               )}
+              <div className="mt-5 border-t border-border/60 pt-3">
+                <button
+                  type="button"
+                  aria-expanded={mgrOpen}
+                  onClick={() => setMgrOpen((o) => !o)}
+                  className="flex min-h-11 w-full items-center justify-between text-[15px] font-semibold text-foreground"
+                >
+                  Gestisci colleghi
+                  <ChevronDown className={cn("size-4 shrink-0 transition-transform duration-200", mgrOpen && "rotate-180")} />
+                </button>
+                {mgrOpen && !mgrMaster && (
+                  <div className="mt-1">
+                    <p className="text-sm leading-snug text-muted-foreground">Serve il tuo codice principale.</p>
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={mgrCode}
+                      onChange={(ev) => {
+                        setMgrCode(ev.target.value);
+                        setMgrError("");
+                      }}
+                      placeholder="Codice principale"
+                      aria-label="Codice principale"
+                      className="mt-2 min-h-[46px] w-full rounded-[14px] px-3.5 text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                      style={{ backgroundColor: "var(--glass-chip)" }}
+                    />
+                    {mgrError && <p className="mt-1.5 text-[13px] text-destructive">{mgrError}</p>}
+                    <button
+                      type="button"
+                      disabled={mgrBusy || mgrCode.trim().length < 8}
+                      onClick={() => void mgrEnter()}
+                      className="mt-2 flex min-h-[46px] w-full items-center justify-center rounded-[14px] text-[15px] font-semibold text-foreground disabled:opacity-40"
+                      style={{ backgroundColor: "var(--glass-chip)" }}
+                    >
+                      Entra
+                    </button>
+                  </div>
+                )}
+                {mgrOpen && mgrMaster && (
+                  <div className="mt-1">
+                    {mgrShown && (
+                      <div className="mb-3 rounded-[14px] p-3" style={{ backgroundColor: "var(--glass-chip)" }}>
+                        <p className="text-[13px] leading-snug text-muted-foreground">
+                          Codice di {mgrShown.name}: mostrato una sola volta, copialo e mandalo al collega.
+                        </p>
+                        <p className="mt-1.5 select-all break-all font-mono text-lg font-semibold">{mgrShown.code}</p>
+                        <button
+                          type="button"
+                          onClick={() => void mgrCopy(mgrShown.code)}
+                          className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-[12px] text-[14px] font-semibold"
+                          style={{ backgroundColor: accent, color: contrastTextColor(accent) }}
+                        >
+                          {mgrCopied ? "Copiato" : "Copia codice"}
+                        </button>
+                      </div>
+                    )}
+                    {mgrNames.length === 0 ? (
+                      <p className="text-sm leading-snug text-muted-foreground">Nessun collega con un codice creato dall’app.</p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {mgrNames.map((n) => (
+                          <li key={n} className="flex items-center gap-2 rounded-[12px] px-3 py-1.5" style={{ backgroundColor: "var(--glass-chip)" }}>
+                            <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{n}</span>
+                            <button
+                              type="button"
+                              disabled={mgrBusy}
+                              onClick={() => void mgrSet(n, "")}
+                              className="min-h-10 rounded-[10px] bg-background/60 px-2.5 text-[13px] font-semibold text-foreground"
+                            >
+                              Nuovo codice
+                            </button>
+                            <button
+                              type="button"
+                              disabled={mgrBusy}
+                              onClick={() => void mgrRemove(n)}
+                              className="min-h-10 rounded-[10px] bg-background/60 px-2.5 text-[13px] font-semibold text-foreground"
+                            >
+                              Rimuovi
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <p className="mt-3 text-[15px] font-semibold leading-snug">Aggiungi un collega</p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {sortedOptions
+                        .filter((o) => !mgrNames.some((n) => n.trim().toLocaleLowerCase("it") === o.trim().toLocaleLowerCase("it")))
+                        .map((o) => (
+                          <button
+                            key={o}
+                            type="button"
+                            aria-pressed={o === mgrPick}
+                            onClick={() => setMgrPick(o === mgrPick ? "" : o)}
+                            className="min-h-9 rounded-full px-3 text-[14px] font-semibold text-foreground"
+                            style={
+                              o === mgrPick
+                                ? { backgroundColor: accent, color: contrastTextColor(accent) }
+                                : { backgroundColor: "var(--glass-chip)" }
+                            }
+                          >
+                            {o}
+                          </button>
+                        ))}
+                    </div>
+                    {mgrPick && (
+                      <>
+                        <input
+                          type="text"
+                          autoComplete="off"
+                          autoCapitalize="off"
+                          value={mgrDraft}
+                          onChange={(ev) => {
+                            setMgrDraft(ev.target.value);
+                            setMgrError("");
+                          }}
+                          placeholder="Codice (vuoto = casuale)"
+                          aria-label="Codice del collega"
+                          className="mt-3 min-h-[46px] w-full rounded-[14px] px-3.5 text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                          style={{ backgroundColor: "var(--glass-chip)" }}
+                        />
+                        <button
+                          type="button"
+                          disabled={mgrBusy}
+                          onClick={() => void mgrSet(mgrPick, mgrDraft)}
+                          className="mt-2 flex min-h-[46px] w-full items-center justify-center rounded-[14px] text-[15px] font-semibold disabled:opacity-40"
+                          style={{ backgroundColor: accent, color: contrastTextColor(accent) }}
+                        >
+                          Crea codice per {mgrPick}
+                        </button>
+                      </>
+                    )}
+                    {mgrError && <p className="mt-1.5 text-[13px] text-destructive">{mgrError}</p>}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </DialogContent>

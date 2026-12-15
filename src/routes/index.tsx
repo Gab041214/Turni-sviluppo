@@ -689,44 +689,6 @@ function Index() {
   useEffect(() => {
     setCals(loadCals());
   }, []);
-  // Il pulsante Calendario è nascosto: compare e sparisce con 5 tocchi sulla scritta "Mese". "Turni lavoro" continua a funzionare anche con il pulsante nascosto.
-  const [calUnlocked, setCalUnlocked] = useState(false);
-  const calTaps = useRef({ n: 0, t: 0 });
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("turni.cal.visible");
-      // Chi aveva già attivato "Turni lavoro" prima di questa novità vede il pulsante senza dover sbloccare.
-      setCalUnlocked(stored === null ? loadCals().length > 0 : stored === "1");
-    } catch {
-      // memoria non disponibile
-    }
-  }, []);
-  const calendarVisible = calUnlocked;
-  const tapUnlockCalendar = () => {
-    const now = Date.now();
-    const c = calTaps.current;
-    // I 5 tocchi devono stare tutti entro 2 secondi dal primo.
-    if (c.n === 0 || now - c.t > 2000) {
-      c.n = 1;
-      c.t = now;
-    } else {
-      c.n += 1;
-    }
-    if (c.n < 5) return;
-    c.n = 0;
-    const next = !calUnlocked;
-    setCalUnlocked(next);
-    try {
-      localStorage.setItem("turni.cal.visible", next ? "1" : "0");
-    } catch {
-      // memoria non disponibile
-    }
-    setBackupNote(
-      next
-        ? { title: "Calendario sbloccato", body: "Ora il pulsante Calendario è visibile. Per nasconderlo di nuovo, ripeti i 5 tocchi su Mese." }
-        : { title: "Calendario nascosto", body: "Il pulsante Calendario non si vede più." },
-    );
-  };
   useEffect(() => {
     // Tornata la rete, si riprova a inviare.
     const again = () => {
@@ -2402,12 +2364,7 @@ function Index() {
                     </button>
                     {advancedOpen && (
                       <div className="animate-in fade-in-0 slide-in-from-top-1 -mx-3.5 min-h-0 overflow-y-auto overscroll-contain px-3.5 pt-1 duration-200 motion-reduce:animate-none">
-                    <p
-                      onClick={tapUnlockCalendar}
-                      className="mb-1.5 select-none text-xs font-medium text-muted-foreground [-webkit-tap-highlight-color:transparent]"
-                    >
-                      Mese
-                    </p>
+                    <p className="mb-1.5 text-xs font-medium text-muted-foreground">Mese</p>
                     <div className="flex items-stretch gap-2">
                       <button
                         type="button"
@@ -2430,18 +2387,16 @@ function Index() {
                         <FileText className="size-5 shrink-0" />
                         PDF
                       </button>
-                      {calendarVisible && (
-                        <button
-                          type="button"
-                          disabled={!hasMonth}
-                          onClick={exportCalendar}
-                          className="flex min-h-[58px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[14px] px-1 text-[12px] font-semibold text-foreground disabled:opacity-40"
-                          style={{ backgroundColor: "var(--glass-chip)" }}
-                        >
-                          <CalendarPlus className="size-5 shrink-0" />
-                          Calendario
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        disabled={!hasMonth}
+                        onClick={exportCalendar}
+                        className="flex min-h-[58px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[14px] px-1 text-[12px] font-semibold text-foreground disabled:opacity-40"
+                        style={{ backgroundColor: "var(--glass-chip)" }}
+                      >
+                        <CalendarPlus className="size-5 shrink-0" />
+                        Calendario
+                      </button>
                     </div>
                       {overtimeOpen && hasMonth && (
                         <div

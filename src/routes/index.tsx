@@ -2834,31 +2834,20 @@ function Index() {
         >
           <div className="ios-card glass rounded-[28px] p-4">
             <DialogTitle className="sr-only">Esporta nel calendario</DialogTitle>
-            <div className="flex items-center gap-2.5">
-              <div className="min-w-0 flex-1">
-                <p className="text-[17px] font-semibold leading-snug">
-                  File .ics di {month ? dateCapitalized(month, "MMMM yyyy").toLocaleLowerCase("it") : ""}
-                </p>
-                <p className="mt-0.5 text-[13px] leading-snug text-foreground/70">Turni, ferie, ROL e festivi, da inviare per mail</p>
-              </div>
+            <p className="whitespace-nowrap text-[16px] font-semibold leading-snug">
+              File .ics di {month ? dateCapitalized(month, "MMMM yyyy").toLocaleLowerCase("it") : ""}
+            </p>
+            <div className="mt-1 flex items-center gap-3">
+              <p className="min-w-0 flex-1 text-[13px] leading-snug text-foreground/70">
+                Turni, ferie, ROL e festivi, da inviare per mail e importare in un calendario
+              </p>
               <button
                 type="button"
                 onClick={confirmCalendar}
-                className="flex min-h-[44px] shrink-0 items-center justify-center rounded-[14px] px-4 text-[15px] font-semibold"
+                className="flex min-h-[36px] shrink-0 items-center justify-center rounded-[12px] px-3.5 text-[14px] font-semibold"
                 style={{ backgroundColor: accent, color: contrastTextColor(accent) }}
               >
                 Crea file
-              </button>
-              <button
-                type="button"
-                onClick={() => setCalendarAsk(false)}
-                aria-label="Chiudi"
-                className="flex size-11 shrink-0 items-center justify-center rounded-full text-foreground"
-                style={{ backgroundColor: "var(--glass-chip)" }}
-              >
-                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <path d="M3 3l10 10M13 3L3 13" />
-                </svg>
               </button>
             </div>
           </div>

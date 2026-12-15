@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type TouchEvent } from "react";
 import { flushSync } from "react-dom";
-import { Trash2, Users, Keyboard, Plus, ChevronDown, ChevronLeft, ChevronRight, Check, Sun, Moon, Monitor, FileText, CalendarPlus, ArrowRight, ArrowLeftRight, X } from "lucide-react";
+import { Trash2, Users, Keyboard, Plus, ChevronDown, ChevronLeft, ChevronRight, Check, Sun, Moon, Monitor, FileText, CalendarPlus, Copy, RefreshCw, KeyRound, ArrowRight, ArrowLeftRight, X } from "lucide-react";
 import { format, addDays, isToday, startOfMonth, endOfMonth, isSameMonth, startOfWeek, getDay, differenceInCalendarWeeks, differenceInCalendarDays, getDaysInMonth, subMonths, addMonths } from "date-fns";
 import { it } from "date-fns/locale";
 
@@ -2925,14 +2925,23 @@ function Index() {
                           onClick={() => askCalGuard(c.token, "add")}
                           className="flex min-h-[44px] w-full items-center justify-between px-3 text-left text-[14px] font-semibold text-foreground disabled:opacity-40"
                         >
-                          Aggiungi al Calendario
+                          <span className="flex items-center gap-2.5">
+                            <CalendarPlus aria-hidden="true" className="size-[18px] shrink-0 text-foreground/70" />
+                            Aggiungi al Calendario
+                          </span>
                           {c.added && <span className="text-[12px] font-normal">già aggiunto</span>}
                         </button>
                         <button type="button" onClick={() => askCalGuard(c.token, "copy")} className="border-t border-border/60 flex min-h-[44px] w-full items-center px-3 text-left text-[14px] font-semibold text-foreground">
-                          {calCopied === c.token ? "Copiato" : "Copia indirizzo"}
+                          <span className="flex items-center gap-2.5">
+                            <Copy aria-hidden="true" className="size-[18px] shrink-0 text-foreground/70" />
+                            {calCopied === c.token ? "Copiato" : "Copia indirizzo"}
+                          </span>
                         </button>
                         <button type="button" onClick={() => askCalGuard(c.token, "renew")} className="border-t border-border/60 flex min-h-[44px] w-full items-center px-3 text-left text-[14px] font-semibold text-foreground">
-                          Nuovo indirizzo
+                          <span className="flex items-center gap-2.5">
+                            <RefreshCw aria-hidden="true" className="size-[18px] shrink-0 text-foreground/70" />
+                            Nuovo indirizzo
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -2947,10 +2956,16 @@ function Index() {
                           }}
                           className="border-t border-border/60 flex min-h-[44px] w-full items-center px-3 text-left text-[14px] font-semibold text-foreground"
                         >
-                          Cambia codice
+                          <span className="flex items-center gap-2.5">
+                            <KeyRound aria-hidden="true" className="size-[18px] shrink-0 text-foreground/70" />
+                            Cambia codice
+                          </span>
                         </button>
                         <button type="button" onClick={() => askCalGuard(c.token, "disable")} className="border-t border-border/60 flex min-h-[44px] w-full items-center px-3 text-left text-[14px] font-semibold text-foreground">
-                          Disattiva e cancella online
+                          <span className="flex items-center gap-2.5">
+                            <Trash2 aria-hidden="true" className="size-[18px] shrink-0 text-foreground/70" />
+                            Disattiva e cancella online
+                          </span>
                         </button>
                       </div>
                     )}

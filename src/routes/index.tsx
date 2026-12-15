@@ -1465,6 +1465,27 @@ function Index() {
     }
   };
   // Gestione dei codici dei colleghi (solo con il codice principale, che resta qui in memoria finché la finestra è aperta).
+  // "Gestisci colleghi" è nascosto: compare e sparisce con 5 tocchi entro 3 secondi sul titolo "Calendario Orari" (solo finché la finestra è aperta).
+  const [mgrVisible, setMgrVisible] = useState(false);
+  const mgrTaps = useRef({ n: 0, t: 0 });
+  const tapManage = () => {
+    const now = Date.now();
+    const c = mgrTaps.current;
+    if (c.n === 0 || now - c.t > 3000) {
+      c.n = 1;
+      c.t = now;
+    } else {
+      c.n += 1;
+    }
+    if (c.n < 5) return;
+    c.n = 0;
+    if (mgrVisible) {
+      setMgrOpen(false);
+      setMgrMaster("");
+      setMgrCode("");
+    }
+    setMgrVisible(!mgrVisible);
+  };
   const [mgrOpen, setMgrOpen] = useState(false);
   const [mgrCode, setMgrCode] = useState("");
   const [mgrMaster, setMgrMaster] = useState("");
@@ -1484,6 +1505,8 @@ function Index() {
     setMgrPick("");
     setMgrDraft("");
     setMgrShown(null);
+    setMgrVisible(false);
+    mgrTaps.current = { n: 0, t: 0 };
   }, [calendarAsk]);
   const mgrFail = (reason: "code" | "off" | "error") =>
     setMgrError(
@@ -2842,7 +2865,9 @@ function Index() {
 
           <div className="ios-card glass rounded-[28px] p-4">
             <div>
-              <p className="text-[17px] font-semibold leading-snug">Calendario Orari</p>
+              <p onClick={tapManage} className="select-none text-[17px] font-semibold leading-snug [-webkit-tap-highlight-color:transparent]">
+                Calendario Orari
+              </p>
               {!selected && <p className="mt-2 text-[15px] leading-snug text-foreground/80">Seleziona un nome per vedere il suo calendario.</p>}
               {selected && calMine.length === 0 && (
                 <p className="mt-2 text-[15px] leading-snug text-foreground/80">Si aggiorna automaticamente. Turni salvati online.</p>
@@ -2889,13 +2914,13 @@ function Index() {
                         <button type="button" onClick={() => askCalGuard(c.token, "copy")} className="border-t border-border/60 flex min-h-[44px] w-full items-center px-3 text-left text-[14px] font-semibold text-foreground">
                           <span className="flex items-center gap-2.5">
                             <Copy aria-hidden="true" className="size-[18px] shrink-0 text-foreground/70" />
-                            {calCopied === c.token ? "Copiato" : "Copia indirizzo"}
+                            {calCopied === c.token ? "Copiato" : "Copia indirizzo calendario"}
                           </span>
                         </button>
                         <button type="button" onClick={() => askCalGuard(c.token, "renew")} className="border-t border-border/60 flex min-h-[44px] w-full items-center px-3 text-left text-[14px] font-semibold text-foreground">
                           <span className="flex items-center gap-2.5">
                             <RefreshCw aria-hidden="true" className="size-[18px] shrink-0 text-foreground/70" />
-                            Nuovo indirizzo
+                            Nuovo indirizzo calendario
                           </span>
                         </button>
                         <button
@@ -2979,11 +3004,11 @@ function Index() {
                       <div className="mt-3 rounded-[12px] bg-background/60 p-3">
                         <p className="text-[14px] font-semibold leading-snug">
                           {calGuard.action === "renew"
-                            ? "Nuovo indirizzo"
+                            ? "Nuovo indirizzo calendario"
                             : calGuard.action === "disable"
                               ? "Disattiva e cancella online"
                               : calGuard.action === "copy"
-                                ? "Copia indirizzo"
+                                ? "Copia indirizzo calendario"
                                 : "Aggiungi al Calendario"}
                           : inserisci il codice personale
                         </p>
@@ -3052,6 +3077,7 @@ function Index() {
                   </button>
                 </div>
               )}
+              {mgrVisible && (
               <div className="mt-5 border-t border-border/60 pt-3">
                 <button
                   type="button"
@@ -3187,6 +3213,7 @@ function Index() {
                   </div>
                 )}
               </div>
+              )}
             </div>
           </div>
         </DialogContent>

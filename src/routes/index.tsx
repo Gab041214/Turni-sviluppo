@@ -1351,10 +1351,19 @@ function Index() {
     setCalGuardCode("");
     setCalGuardError(false);
   };
-  const confirmCalGuard = () => {
+  const [calGuardBusy, setCalGuardBusy] = useState(false);
+  // Vale il codice salvato nella scheda oppure il codice principale (controllato sul server): il principale è universale.
+  const confirmCalGuard = async () => {
     const c = calGuard ? cals.find((x) => x.token === calGuard.token) : undefined;
-    if (!c || !calGuard) return;
-    if (calGuardCode.trim() !== c.code.trim()) {
+    if (!c || !calGuard || calGuardBusy) return;
+    const typed = calGuardCode.trim();
+    let ok = typed === c.code.trim();
+    if (!ok && typed.length >= 8) {
+      setCalGuardBusy(true);
+      ok = (await adminCodes(typed, { action: "list" })).ok;
+      setCalGuardBusy(false);
+    }
+    if (!ok) {
       setCalGuardError(true);
       return;
     }
@@ -1362,8 +1371,8 @@ function Index() {
     setCalGuard(null);
     setCalGuardCode("");
     setCalGuardError(false);
-    if (action === "renew") void renewCal(c);
-    else if (action === "disable") void disableCal(c);
+    if (action === "renew") void renewCal(c, typed);
+    else if (action === "disable") void disableCal(c, typed);
     else if (action === "copy") void copyCalUrl(c);
     else {
       markCalAdded(c.token);
@@ -1377,8 +1386,8 @@ function Index() {
       saveCals(next);
       return next;
     });
-  const disableCal = async (c: CalKeys) => {
-    await deleteCalendar(c);
+  const disableCal = async (c: CalKeys, authCode: string) => {
+    await deleteCalendar({ ...c, code: authCode });
     delete calSentRef.current[c.token];
     setCals((prev) => {
       const next = prev.filter((x) => x.token !== c.token);
@@ -1386,8 +1395,8 @@ function Index() {
       return next;
     });
   };
-  const renewCal = async (c: CalKeys) => {
-    await deleteCalendar(c);
+  const renewCal = async (c: CalKeys, authCode: string) => {
+    await deleteCalendar({ ...c, code: authCode });
     const fresh = newCalKeys(c.code, c.person);
     delete calSentRef.current[c.token];
     setCals((prev) => {
@@ -1410,14 +1419,21 @@ function Index() {
   useEffect(() => {
     if (!calendarAsk) return;
     const saved = window.scrollY;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const restore = () => {
-      for (const ms of [60, 250, 600]) timers.push(setTimeout(() => window.scrollTo(0, saved), ms));
+    const isField = (el: Element | null) => !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT");
+    // Si ripristina solo quando nessun campo ha il focus: se si passa da un elemento a un campo, la pagina deve restare dove la porta l'iPhone per mostrarlo.
+    const restore = (always: boolean) => {
+      for (const ms of [60, 250, 600]) {
+        setTimeout(() => {
+          if (!always && isField(document.activeElement)) return;
+          window.scrollTo(0, saved);
+        }, ms);
+      }
     };
-    document.addEventListener("focusout", restore);
+    const onOut = () => restore(false);
+    document.addEventListener("focusout", onOut);
     return () => {
-      document.removeEventListener("focusout", restore);
-      restore();
+      document.removeEventListener("focusout", onOut);
+      restore(true);
     };
   }, [calendarAsk]);
   // Cambio del proprio codice personale (codice attuale + nuovo codice scelto da chi lo usa).
@@ -3077,8 +3093,8 @@ function Index() {
                           </button>
                           <button
                             type="button"
-                            disabled={!calGuardCode.trim()}
-                            onClick={confirmCalGuard}
+                            disabled={calGuardBusy || !calGuardCode.trim()}
+                            onClick={() => void confirmCalGuard()}
                             className="flex min-h-[44px] flex-1 items-center justify-center rounded-[12px] text-[14px] font-semibold disabled:opacity-40"
                             style={{ backgroundColor: accent, color: contrastTextColor(accent) }}
                           >

@@ -1314,7 +1314,7 @@ function Index() {
       }
       const days = calendarDaysFor(c.person);
       if (days.length === 0) continue;
-      const ics = buildMonthIcs(c.person, days, hours, new Date(), true, calTitle(c.person));
+      const ics = buildMonthIcs(c.person, days, hours, new Date(), true, calTitle(c.person), accentIdx);
       const signature = ics.replace(/^DTSTAMP:.*$/gm, "");
       if (signature === calSentRef.current[c.token]) continue;
       setCalStatus(c.token, "sending");
@@ -1333,7 +1333,7 @@ function Index() {
       );
     }
     return () => timers.forEach(clearTimeout);
-  }, [cals, options, calendarDaysFor, hours, calTick]);
+  }, [cals, options, calendarDaysFor, hours, calTick, accentIdx]);
   const enableCal = (code: string, person: string) => {
     const keys = newCalKeys(code.trim(), person);
     const next = [...cals, keys];

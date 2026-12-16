@@ -150,10 +150,13 @@ export function buildMonthIcs(
   subscription = false,
   /** Nome del calendario in abbonamento (di norma "Turni lavoro"). */
   calName = "Turni lavoro",
+  /** Indice del colore d'accento scelto in app (0 verde … 4 giallo): lo legge il widget Scriptable. */
+  accent?: number,
 ): string {
   const stamp = stampStr(now);
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Calendario Turni//IT", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${subscription ? calName : "Turni"}`];
   if (subscription) lines.push("REFRESH-INTERVAL;VALUE=DURATION:PT15M", "X-PUBLISHED-TTL:PT15M");
+  if (subscription && accent !== undefined) lines.push(`X-ACCENTO:${accent}`);
   for (const day of days) lines.push(...dayEvent(person, day, stamp, hours[weekdayIndex(day.date)]));
   lines.push("END:VCALENDAR");
   return lines.map(fold).join("\r\n") + "\r\n";

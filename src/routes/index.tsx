@@ -773,6 +773,11 @@ function Index() {
   // data, così tutto sta nello schermo senza scorrimento (un contenitore scorrevole con vetro sfocato fa
   // comparire su Safari un rettangolo grigio attorno al pop-up).
   const [panelOpen, setPanelOpen] = useState(false);
+  // Voce "Altri turni" del pop-up (turni né di apertura né di chiusura): contratta ogni volta che si apre un giorno.
+  const [altriOpen, setAltriOpen] = useState(false);
+  useEffect(() => {
+    setAltriOpen(false);
+  }, [popupDate]);
 
   const [hydrated, setHydrated] = useState(false);
 
@@ -1211,12 +1216,14 @@ function Index() {
     const apre = dayEntries.filter((entry) => entry.startMin <= open);
     const maxEnd = dayEntries.reduce((max, entry) => Math.max(max, entry.endMin), 0);
     const chiude = dayEntries.filter((entry) => entry.endMin >= close);
+    // Tutti gli altri (turni centrali): non cominciano all'apertura e non finiscono alla chiusura.
+    const altri = dayEntries.filter((entry) => !apre.includes(entry) && !chiude.includes(entry));
 
     // Range della barra: parte dall'apertura del giorno (un turno che comincia prima resta comunque
     // segnalato in lista, ma sulla barra parte dal bordo sinistro) e finisce alla chiusura, o più tardi
     // se quel giorno c'è un turno che finisce dopo.
     const barRange = { start: open, end: Math.max(close, maxEnd) };
-    return { date: popupDate, apre, chiude, barRange };
+    return { date: popupDate, apre, chiude, altri, barRange };
   }, [popupDate, options, resolveDay, overrideFor, hours]);
 
   // Turno del nominativo selezionato come scritto nel file, per il giorno aperto.
@@ -3317,6 +3324,36 @@ function Index() {
                     </ul>
                   ) : (
                     <p className="text-sm text-muted-foreground">Nessuno.</p>
+                  )}
+
+                  {dayPopup && dayPopup.altri.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        className="mt-4 flex w-full items-center gap-1.5 text-left text-base font-normal text-foreground"
+                        aria-expanded={altriOpen}
+                        onClick={() => setAltriOpen((o) => !o)}
+                      >
+                        Altri turni
+                        <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200", altriOpen && "rotate-180")} />
+                      </button>
+                      <div
+                        className={cn(
+                          "grid transition-[grid-template-rows,opacity] duration-300 ease-out",
+                          altriOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+                        )}
+                        aria-hidden={!altriOpen}
+                        inert={!altriOpen}
+                      >
+                        <div className="min-h-0 overflow-hidden">
+                          <ul className="mt-1.5 space-y-1">
+                            {dayPopup.altri.map((entry) => (
+                              <ShiftRow key={entry.name} entry={entry} range={dayPopup.barRange} accent={accent} />
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
